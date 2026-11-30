@@ -150,7 +150,11 @@ use Fcntl qw(F_SETFD FD_CLOEXEC);
 use POSIX qw(:sys_wait_h);
 use Time::HiRes qw(clock_gettime CLOCK_MONOTONIC sleep);
 
-my ($timeout_ms, $err_fd, $prog, @args) = @ARGV;
+my ($timeout_ms, $lock_fd, $err_fd, $prog, @args) = @ARGV;
+# Keep change.lock in this supervisor only: mark it CLOEXEC before fork/exec so neither
+# the direct child nor any background descendant it spawns can retain the lock after exit.
+open(my $lf, "<&=", $lock_fd) or die "lock fd $lock_fd: $!\n";
+fcntl($lf, F_SETFD, FD_CLOEXEC) or die "cloexec lock fd: $!\n";
 open(my $ew, ">&=", $err_fd) or die "exec err fd $err_fd: $!\n";
 fcntl($ew, F_SETFD, FD_CLOEXEC) or die "cloexec err fd: $!\n";
 
@@ -271,13 +275,14 @@ async fn run_subprocess(
 
     let mut builder = {
         #[cfg(unix)]
-        if let Some((_, ref err_dup)) = held_fds {
+        if let Some((ref lock_dup, ref err_dup)) = held_fds {
             let mut perl = Command::new("/usr/bin/perl");
             perl.args([
                 "-e",
                 LOCK_SUPERVISOR_PERL,
                 "--",
                 &supervisor_timeout_ms.to_string(),
+                &lock_dup.as_raw_fd().to_string(),
                 &err_dup.as_raw_fd().to_string(),
             ])
             .arg(program)
@@ -568,7 +573,7 @@ mod tests {
         );
     }
 
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[tokio::test]
     async fn locked_subprocess_keeps_lock_held_after_parent_drops_handle_and_child_closes_fds() {
         let dir = tempfile::tempdir().unwrap();
         let lock_path = dir.path().join("change.lock");
@@ -699,6 +704,7 @@ mod tests {
         let helper = r#"
 use strict;
 use warnings;
+no warnings 'exec';
 use Fcntl qw(:flock F_SETFD);
 use POSIX ();
 
@@ -706,6 +712,8 @@ my ($lock_path, $marker, $supervisor) = @ARGV;
 open(my $lf, "+>>", $lock_path) or die "open lock: $!\n";
 flock($lf, LOCK_EX | LOCK_NB) or die "flock: $!\n";
 fcntl($lf, F_SETFD, 0) or die "clear cloexec lock: $!\n";
+
+my $lock_fd = fileno($lf);
 
 pipe(my $er, my $ew) or die "pipe: $!\n";
 fcntl($ew, F_SETFD, 0) or die "clear cloexec pipe: $!\n";
@@ -717,7 +725,7 @@ if ($pid == 0) {
     close($er);
     POSIX::setsid() or die "setsid: $!\n";
     exec(
-        "/usr/bin/perl", "-e", $supervisor, "--", "300", "$err_fd",
+        "/usr/bin/perl", "-e", $supervisor, "--", "300", "$lock_fd", "$err_fd",
         "/bin/sh", "-c", 'printf ready > "$1"; exec sleep 10', "sh", $marker
     );
     POSIX::_exit(127);
@@ -771,5 +779,51 @@ POSIX::_exit(0);
             std::thread::sleep(Duration::from_millis(30));
         }
         assert!(started.elapsed() < Duration::from_secs(3), "lock release took too long");
+    }
+
+    #[tokio::test]
+    async fn locked_subprocess_descendant_cannot_retain_lock_after_direct_child_exits() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock_path = dir.path().join("change.lock");
+        let pid_file = dir.path().join("bg.pid");
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&lock_path)
+            .unwrap();
+        file.try_lock().unwrap();
+
+        // Direct child spawns a long-lived background descendant (closing stdio pipes so
+        // collect_output finishes immediately) and exits 0. Because the supervisor marks
+        // change.lock CLOEXEC before exec, the descendant must NOT inherit change.lock.
+        let command = vec![
+            "/bin/sh".into(),
+            "-c".into(),
+            "sleep 10 </dev/null >/dev/null 2>&1 & printf '%s' \"$!\" > \"$1\"; exit 0".into(),
+            "fleet-descendant-lock-test".into(),
+            pid_file.to_string_lossy().into_owned(),
+        ];
+
+        run_subprocess(&command, None, Duration::from_secs(5), NonZeroExit::Error, Some(file))
+            .await
+            .unwrap();
+
+        let bg_pid = std::fs::read_to_string(&pid_file)
+            .unwrap()
+            .trim()
+            .parse::<i32>()
+            .unwrap();
+        let probe = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&lock_path)
+            .unwrap();
+        let lock_result = probe.try_lock();
+        if let Some(pid) = rustix::process::Pid::from_raw(bg_pid) {
+            let _ = rustix::process::kill_process(pid, rustix::process::Signal::KILL);
+        }
+        lock_result.expect("background descendant must not retain change.lock after direct child exits");
     }
 }
