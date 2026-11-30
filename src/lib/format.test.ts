@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { elapsedSince, formatBytes, formatElapsed, formatUptime, timeAgo } from "./format";
+import { byteUnits, elapsedSince, formatBytes, formatElapsed, formatUptime, timeAgo } from "./format";
 
 describe("formatElapsed", () => {
   it("uses m:ss under an hour and h:mm:ss above", () => {
@@ -38,6 +38,17 @@ describe("formatBytes", () => {
     expect(formatBytes(14_000_000_000)).toBe("14.0 GB");
     expect(formatBytes(312_000_000_000)).toBe("312 GB");
     expect(formatBytes(null)).toBe("—");
+  });
+
+  it("matches each OS's own tools", () => {
+    const mem48 = 48 * 1024 ** 3;
+    expect(formatBytes(mem48, byteUnits("macos", "memory"))).toBe("48.0 GB");
+    expect(formatBytes(mem48, byteUnits("windows", "memory"))).toBe("48.0 GB");
+    expect(formatBytes(mem48, byteUnits("linux", "memory"))).toBe("48.0 GiB");
+    expect(formatBytes(500_000_000_000, byteUnits("macos", "disk"))).toBe("500 GB");
+    expect(formatBytes(500_000_000_000, byteUnits("windows", "disk"))).toBe("466 GB");
+    expect(formatBytes(500_000_000_000, byteUnits("linux", "disk"))).toBe("466 GiB");
+    expect(formatBytes(mem48, byteUnits(null, "memory"))).toBe("51.5 GB");
   });
 });
 

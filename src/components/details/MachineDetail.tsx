@@ -57,7 +57,7 @@ export function MachineDetail({ machine: m, view }: { machine: MachineView; view
         <MachinePreferencesForm machine={m} close={() => setEditing(false)} />
       </Card> : m.description && <p className="mt-3 whitespace-pre-wrap break-words text-[12.5px] text-ink-2 selectable">{m.description}</p>}
       <div className="mt-8 space-y-3"><MachineGlance m={m} />
-        {m.health && <HealthMeters h={m.health} />}
+        {m.health && <HealthMeters h={m.health} os={m.os} />}
       </div>
 
       {op && requestTargetsMachine(op.request, m) && <OperationCard op={op} issue={operationIssue(view)} />}

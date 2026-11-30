@@ -1,3 +1,5 @@
+import type { OsFamily } from "../bindings/OsFamily";
+
 /** Elapsed time as a steady timer: `0:42`, `12:05`, `1:02:09`. */
 export function formatElapsed(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -35,18 +37,36 @@ export function shortDuration(secs: number): string {
   return `${Math.floor(hours / 24)}d`;
 }
 
-/** Decimal units, like Finder. */
-export function formatBytes(bytes: number | null | undefined): string {
+export type ByteUnits = { base: 1000 | 1024; names: readonly string[] };
+
+const DECIMAL: ByteUnits = { base: 1000, names: ["B", "KB", "MB", "GB", "TB", "PB"] };
+/** Powers of 1024 under the GB names, as Activity Monitor, Task Manager and Explorer show them. */
+const BINARY: ByteUnits = { base: 1024, names: DECIMAL.names };
+/** Powers of 1024 under IEC names, as `free -h` and `df -h` show them. */
+const IEC: ByteUnits = { base: 1024, names: ["B", "KiB", "MiB", "GiB", "TiB", "PiB"] };
+
+/** The units each OS's own tools use, so a size matches what the machine itself shows. */
+const OS_UNITS: Record<OsFamily, { memory: ByteUnits; disk: ByteUnits }> = {
+  macos: { memory: BINARY, disk: DECIMAL },
+  windows: { memory: BINARY, disk: BINARY },
+  linux: { memory: IEC, disk: IEC },
+  other: { memory: DECIMAL, disk: DECIMAL },
+};
+
+export function byteUnits(os: OsFamily | null | undefined, kind: "memory" | "disk"): ByteUnits {
+  return OS_UNITS[os ?? "other"][kind];
+}
+
+export function formatBytes(bytes: number | null | undefined, units: ByteUnits = DECIMAL): string {
   if (bytes == null) return "—";
-  const units = ["B", "KB", "MB", "GB", "TB", "PB"];
   let v = bytes;
   let i = 0;
-  while (v >= 1000 && i < units.length - 1) {
-    v /= 1000;
+  while (v >= units.base && i < units.names.length - 1) {
+    v /= units.base;
     i++;
   }
   const digits = v >= 100 || i === 0 ? 0 : 1;
-  return `${v.toFixed(digits)} ${units[i]}`;
+  return `${v.toFixed(digits)} ${units.names[i]}`;
 }
 
 export function formatPercent(p: number): string {

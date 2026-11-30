@@ -2,10 +2,11 @@ import { useMutation } from "@tanstack/react-query";
 import type { FleetView } from "../../bindings/FleetView";
 import type { HealthView } from "../../bindings/HealthView";
 import type { JobView } from "../../bindings/JobView";
+import type { OsFamily } from "../../bindings/OsFamily";
 import type { RunnerView } from "../../bindings/RunnerView";
 import { memoryUsedFraction, primaryDisk, diskUsedFraction } from "../../lib/health";
 import { useNow } from "../../hooks";
-import { formatBytes, formatClock, formatPercent, timeAgo } from "../../lib/format";
+import { byteUnits, formatBytes, formatClock, formatPercent, timeAgo } from "../../lib/format";
 import { driftText, isBuiltinLabel } from "../../lib/desired";
 import { busySince, runnerAsOf, runnerStatus } from "../../lib/status";
 import { commands } from "../../lib/tauri";
@@ -143,7 +144,9 @@ export function RunnerCells({ runners }: { runners: RunnerView[] }) {
   );
 }
 
-export function HealthMeters({ h }: { h: HealthView }) {
+export function HealthMeters({ h, os }: { h: HealthView; os: OsFamily | null }) {
+  const memUnits = byteUnits(os, "memory");
+  const diskUnits = byteUnits(os, "disk");
   const now = useNow();
   const memUsed = memoryUsedFraction(h);
   const disk = primaryDisk(h);
@@ -164,7 +167,7 @@ export function HealthMeters({ h }: { h: HealthView }) {
         aside={asOf}
         stale={h.stale}
         value={memUsed == null ? "—" : formatPercent(memUsed * 100)}
-        sub={`${formatBytes(h.memoryAvailableBytes)} free of ${formatBytes(h.memoryTotalBytes)}`}
+        sub={`${formatBytes(h.memoryAvailableBytes, memUnits)} free of ${formatBytes(h.memoryTotalBytes, memUnits)}`}
       >
         <MeterSlot fraction={memUsed} stale={h.stale} />
       </Stat>
@@ -172,8 +175,8 @@ export function HealthMeters({ h }: { h: HealthView }) {
         label="Disk free"
         aside={asOf}
         stale={h.stale}
-        value={disk ? formatBytes(disk.availableBytes) : "—"}
-        sub={disk ? `of ${formatBytes(disk.totalBytes)}` : "not reported"}
+        value={disk ? formatBytes(disk.availableBytes, diskUnits) : "—"}
+        sub={disk ? `of ${formatBytes(disk.totalBytes, diskUnits)}` : "not reported"}
       >
         <MeterSlot fraction={diskUsedFraction(disk)} stale={h.stale} />
       </Stat>

@@ -1,6 +1,6 @@
 import type { MachineView } from "../../bindings/MachineView";
 import { diagnosticSummary, diagnosticWarnings } from "../../lib/diagnostics";
-import { formatBytes, formatPercent, formatUptime, timeAgo } from "../../lib/format";
+import { byteUnits, formatBytes, formatPercent, formatUptime, timeAgo } from "../../lib/format";
 import { diskUsedFraction, memoryUsedFraction, primaryDisk } from "../../lib/health";
 import { useNow } from "../../hooks";
 import { machineDot, machineSummary, machineTooltip, THIS_MAC } from "../../lib/status";
@@ -49,7 +49,7 @@ export function MachineTable({ machines }: { machines: MachineView[] }) {
             <td className={`px-3 py-2.5 text-[12px] ${diagnosticWarnings(m).length ? "text-warn" : "text-ink-2"}`}>{diagnosticSummary(m)}</td>
             <MetricCell value={h?.cpuPercent == null ? "—" : formatPercent(h.cpuPercent)} fraction={h?.cpuPercent == null ? null : h.cpuPercent / 100} stale={h?.stale} />
             <MetricCell value={memory == null ? "—" : formatPercent(memory * 100)} fraction={memory} stale={h?.stale} />
-            <MetricCell value={disk ? formatBytes(disk.availableBytes) : "—"} fraction={diskUsedFraction(disk)} stale={h?.stale} />
+            <MetricCell value={disk ? formatBytes(disk.availableBytes, byteUnits(m.os, "disk")) : "—"} fraction={diskUsedFraction(disk)} stale={h?.stale} />
             <td className="hidden px-3 py-2.5 font-mono text-[12px] text-ink-2 tabular min-[1300px]:table-cell">{h?.uptimeSecs == null ? "—" : formatUptime(h.uptimeSecs)}</td>
           </LinkRow>
         );
