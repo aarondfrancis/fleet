@@ -86,7 +86,7 @@ fn fixture(source: Arc<dyn MachineSource>, inventory: &str) -> (tempfile::TempDi
         .unwrap()
         .with_machine_source(source)
         .with_desired_io(DesiredIo {
-            boundaries: Arc::new(|_| panic!("polling must not call runner operations or GitHub")),
+            boundaries: Arc::new(|_, _| panic!("polling must not call runner operations or GitHub")),
             sleep: |_| panic!("no operation waits"),
             resolve_ssh_transport: Arc::new(|target| {
                 (target == "mini-alias")

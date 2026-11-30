@@ -37,7 +37,8 @@ use crate::sync::{MutexExt, RwLockExt};
 use review::{build_review, request_host};
 use store::{Review, runner_identities};
 
-pub type DesiredBoundaries = Arc<dyn Fn(&Inventory) -> (Arc<dyn FleetGithub>, Arc<dyn FleetRemote>) + Send + Sync>;
+pub type DesiredBoundaries =
+    Arc<dyn Fn(&Inventory, Option<Arc<std::fs::File>>) -> (Arc<dyn FleetGithub>, Arc<dyn FleetRemote>) + Send + Sync>;
 
 /// Effective SSH configuration for a target (`ssh -G`), if resolution succeeds.
 pub type SshTransportResolver = Arc<dyn Fn(&str) -> Option<SshTransportIdentity> + Send + Sync>;
@@ -57,9 +58,15 @@ impl std::fmt::Debug for DesiredIo {
 impl Default for DesiredIo {
     fn default() -> Self {
         Self {
-            boundaries: Arc::new(|inventory: &Inventory| {
-                let (github, remote) =
-                    crate::desired::real_boundaries(&inventory.organization.name, Duration::from_secs(20));
+            boundaries: Arc::new(|inventory: &Inventory, lock: Option<Arc<std::fs::File>>| {
+                let (github, remote) = match lock {
+                    Some(lock) => crate::desired::real_boundaries_with_lock(
+                        &inventory.organization.name,
+                        Duration::from_secs(20),
+                        lock,
+                    ),
+                    None => crate::desired::real_boundaries(&inventory.organization.name, Duration::from_secs(20)),
+                };
                 (
                     Arc::new(github) as Arc<dyn FleetGithub>,
                     Arc::new(remote) as Arc<dyn FleetRemote>,
@@ -120,16 +127,25 @@ pub fn disabled_message(action: &str) -> String {
     format!("{action} is turned off until the desired-state rewrite. The dashboard only reads runners for now.")
 }
 
-/// The lock every fleet change and every app update holds, across all copies of the app. An
-/// update passes it to its installer, which keeps it after the app quits. The OS releases it
-/// when the last process holding it exits, so a crash never leaves it stuck.
+/// The lock every fleet change and every app update holds, across all copies of the app.
+/// Both fleet changes and app updates pass a shared handle to their child processes so the
+/// lock stays held even if the app quits mid-operation. The OS releases it when the last
+/// process holding it exits, so a crash never leaves it stuck.
 #[derive(Debug)]
-pub struct ChangeLock(std::fs::File);
+pub struct ChangeLock {
+    file: std::fs::File,
+    path: PathBuf,
+}
 
 impl ChangeLock {
+    /// The lock file on disk.
+    pub fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+
     /// A handle a child process can inherit, so it holds the lock too.
     pub fn share(&self) -> std::io::Result<std::fs::File> {
-        self.0.try_clone()
+        self.file.try_clone()
     }
 }
 
@@ -204,7 +220,7 @@ impl Engine {
         inventory: &Inventory,
         this_mac: BTreeSet<String>,
     ) -> (Arc<dyn FleetGithub>, Arc<dyn FleetRemote>) {
-        let (github, ssh) = (self.desired_io.boundaries)(inventory);
+        let (github, ssh) = (self.desired_io.boundaries)(inventory, None);
         let remote = crate::this_mac::LocalOrSsh {
             ssh,
             local: self.this_mac.clone(),
@@ -455,6 +471,10 @@ impl Engine {
         self.ensure_live_desired()?;
         // Before the review is used up, so a busy lock leaves it to run later.
         let lock = self.take_change_lock()?;
+        let child_lock = Arc::new(
+            lock.share()
+                .map_err(|e| EngineError::Storage(format!("Couldn't share {}: {e}", lock.path().display())))?,
+        );
         let review = self.take_review(review_id, confirmation.as_deref())?;
         let starting = Starting(self);
         let (inventory, host_id) = self.recheck(&review).await?;
@@ -465,7 +485,7 @@ impl Engine {
             windows_service_password: Transient::new(secrets.service_password),
             linux_sudo_password: Transient::new(secrets.sudo_password),
         };
-        self.spawn_change(inventory, review.view.request, host_id, secrets, lock);
+        self.spawn_change(inventory, review.view.request, host_id, secrets, lock, child_lock);
         Ok(())
     }
 
@@ -487,7 +507,7 @@ impl Engine {
             .open(&path)
             .map_err(storage)?;
         match file.try_lock() {
-            Ok(()) => Ok(ChangeLock(file)),
+            Ok(()) => Ok(ChangeLock { file, path }),
             Err(std::fs::TryLockError::WouldBlock) => Err(EngineError::Invalid(LOCK_BUSY.into())),
             Err(std::fs::TryLockError::Error(e)) => Err(storage(e)),
         }
@@ -590,11 +610,12 @@ impl Engine {
         host_id: String,
         secrets: Secrets,
         lock: ChangeLock,
+        child_lock: Arc<std::fs::File>,
     ) {
         let engine = self.clone();
         tokio::spawn(async move {
             // Changes go over SSH only: the review and the recheck refused this Mac.
-            let (github, remote) = (engine.desired_io.boundaries)(&inventory);
+            let (github, remote) = (engine.desired_io.boundaries)(&inventory, Some(child_lock));
             let sleep = engine.desired_io.sleep;
             let result = run_blocking("finish the change", move || {
                 let ops = Ops {

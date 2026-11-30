@@ -33,7 +33,27 @@ use std::time::Duration;
 /// The real `gh`, `ssh` and `tailscale` boundaries. GUI apps get a minimal
 /// PATH, so the programs are located the same way the rest of the app does.
 pub fn real_boundaries(organization: &str, timeout: Duration) -> (github::GithubClient, remote::RemoteClient) {
-    let commands: Arc<dyn process::CommandRunner> = Arc::new(process::SubprocessRunner);
+    boundaries_with_runner(organization, timeout, Arc::new(process::SubprocessRunner))
+}
+
+/// Real boundaries whose child commands inherit `change.lock` across app quits.
+pub fn real_boundaries_with_lock(
+    organization: &str,
+    timeout: Duration,
+    lock: Arc<std::fs::File>,
+) -> (github::GithubClient, remote::RemoteClient) {
+    boundaries_with_runner(
+        organization,
+        timeout,
+        Arc::new(process::LockedSubprocessRunner::new(lock)),
+    )
+}
+
+fn boundaries_with_runner(
+    organization: &str,
+    timeout: Duration,
+    commands: Arc<dyn process::CommandRunner>,
+) -> (github::GithubClient, remote::RemoteClient) {
     let gh = crate::gh::find()
         .map(|p| p.display().to_string())
         .unwrap_or_else(|| "gh".into());

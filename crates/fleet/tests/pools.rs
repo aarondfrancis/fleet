@@ -57,7 +57,7 @@ fn engine(dir: &std::path::Path, source: Arc<FakeCoordinator>) -> Engine {
         .unwrap()
         .with_pool_source(source)
         .with_desired_io(DesiredIo {
-            boundaries: Arc::new(|_| panic!("pool reads never use runner operations")),
+            boundaries: Arc::new(|_, _| panic!("pool reads never use runner operations")),
             sleep: |_| panic!("no operation waits"),
             resolve_ssh_transport: Arc::new(|_| None),
         });

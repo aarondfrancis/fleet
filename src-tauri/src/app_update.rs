@@ -147,6 +147,7 @@ pub async fn install(lock: ChangeLock, cache_dir: PathBuf, log_dir: PathBuf) -> 
         .env("REPO", build.repo)
         .env("RUNNER_DASHBOARD_REPO", build.repo)
         .env("INSTALL_DIR", &install_dir)
+        .env("CHANGE_LOCK", lock.path())
         .env("RELAUNCH", "1")
         // The lock as stdin, so the update and its children share it. Nothing reads it.
         .stdin(
@@ -198,5 +199,128 @@ mod tests {
                 }
             );
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn install_script_serializes_with_change_lock_across_terminal_and_in_app_runs() {
+        let script = include_str!("../../scripts/install-app.sh");
+        let (preamble, _) = script
+            .split_once("# Only a plain github.com repository")
+            .expect("install-app.sh should contain lock preamble before github_url");
+        let probe_script = format!("{preamble}\necho LOCKS_ACQUIRED\n");
+        let hold_script = format!("{preamble}\necho LOCKS_ACQUIRED; sleep 1.0\n");
+
+        let script_arg0 = Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/install-app.sh");
+        let dir = tempfile::tempdir().expect("tempdir");
+        let change_lock = dir.path().join("change.lock");
+        let dir_a = dir.path().join("AppsA");
+        let dir_b = dir.path().join("AppsB");
+        std::fs::create_dir_all(&dir_a).expect("create dir_a");
+        std::fs::create_dir_all(&dir_b).expect("create dir_b");
+
+        let held = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&change_lock)
+            .expect("open change.lock");
+        held.try_lock().expect("lock change.lock");
+
+        // 1. Terminal install is refused while a fleet change holds change.lock.
+        let out = std::process::Command::new("/bin/sh")
+            .arg("-c")
+            .arg(&probe_script)
+            .arg(&script_arg0)
+            .env("INSTALL_DIR", &dir_a)
+            .env("CHANGE_LOCK", &change_lock)
+            .stdin(Stdio::null())
+            .output()
+            .expect("run install-app.sh");
+        assert!(
+            !out.status.success(),
+            "Terminal install must fail while change.lock is held"
+        );
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("another fleet change or install"),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+
+        // 2. Spoofed `< change.lock` from Terminal is also refused while another process holds it.
+        let spoof = std::fs::File::open(&change_lock).expect("open spoof");
+        let out = std::process::Command::new("/bin/sh")
+            .arg("-c")
+            .arg(&probe_script)
+            .arg(&script_arg0)
+            .env("INSTALL_DIR", &dir_a)
+            .env("CHANGE_LOCK", &change_lock)
+            .stdin(spoof)
+            .output()
+            .expect("run spoofed install-app.sh");
+        assert!(
+            !out.status.success(),
+            "spoofed stdin must fail while change.lock is held"
+        );
+
+        // 3. In-app updater passing the held change.lock handle on stdin succeeds.
+        let inherited = held.try_clone().expect("clone lock");
+        let out = std::process::Command::new("/bin/sh")
+            .arg("-c")
+            .arg(&probe_script)
+            .arg(&script_arg0)
+            .env("INSTALL_DIR", &dir_a)
+            .env("CHANGE_LOCK", &change_lock)
+            .stdin(inherited)
+            .output()
+            .expect("run in-app install-app.sh");
+        assert!(
+            out.status.success(),
+            "in-app updater must reuse inherited change.lock: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "LOCKS_ACQUIRED");
+
+        drop(held);
+
+        // 4. Two Terminal installs targeting DIFFERENT folders still serialize on change.lock.
+        let mut first = std::process::Command::new("/bin/sh")
+            .arg("-c")
+            .arg(&hold_script)
+            .arg(&script_arg0)
+            .env("INSTALL_DIR", &dir_a)
+            .env("CHANGE_LOCK", &change_lock)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn first terminal install");
+        // Wait until first prints LOCKS_ACQUIRED (without stealing the lock by polling try_lock).
+        use std::io::{BufRead, BufReader};
+        let mut line = String::new();
+        BufReader::new(first.stdout.take().expect("stdout"))
+            .read_line(&mut line)
+            .expect("read LOCKS_ACQUIRED");
+        assert_eq!(line.trim(), "LOCKS_ACQUIRED");
+        let second = std::process::Command::new("/bin/sh")
+            .arg("-c")
+            .arg(&probe_script)
+            .arg(&script_arg0)
+            .env("INSTALL_DIR", &dir_b)
+            .env("CHANGE_LOCK", &change_lock)
+            .stdin(Stdio::null())
+            .output()
+            .expect("run second terminal install");
+        assert!(
+            !second.status.success(),
+            "second terminal install in a different folder must fail while first holds change.lock"
+        );
+        assert!(
+            String::from_utf8_lossy(&second.stderr).contains("another fleet change or install"),
+            "{}",
+            String::from_utf8_lossy(&second.stderr)
+        );
+        let status = first.wait().expect("wait first");
+        assert!(status.success());
     }
 }

@@ -174,7 +174,7 @@ fn fixture_answering(inventory: &str, local_output: String) -> Fixture {
         .with_pool_source(ssh_pools.clone())
         .with_this_mac_source(Arc::new(RemoteClient::local(local.clone(), Duration::from_secs(5))))
         .with_desired_io(DesiredIo {
-            boundaries: Arc::new(move |_| (Arc::new(boundaries.clone()) as _, Arc::new(boundaries.clone()) as _)),
+            boundaries: Arc::new(move |_, _| (Arc::new(boundaries.clone()) as _, Arc::new(boundaries.clone()) as _)),
             sleep: no_sleep,
             resolve_ssh_transport: Arc::new(move |target| {
                 resolves.fetch_add(1, Ordering::SeqCst);

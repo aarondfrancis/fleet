@@ -3210,6 +3210,7 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-opener",
  "tauri-plugin-window-state",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",

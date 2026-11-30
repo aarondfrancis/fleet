@@ -81,7 +81,7 @@ fn fixture_with(inventory: &str, allow_disabled_changes: bool) -> Fixture {
         engine = engine.allow_disabled_changes_for_tests();
     }
     let engine = engine.with_desired_io(DesiredIo {
-        boundaries: Arc::new(move |_| (Arc::new(boundaries.clone()) as _, Arc::new(boundaries.clone()) as _)),
+        boundaries: Arc::new(move |_, _| (Arc::new(boundaries.clone()) as _, Arc::new(boundaries.clone()) as _)),
         sleep: no_sleep,
         resolve_ssh_transport: Arc::new(move |target: &str| {
             let ssh = resolver.locked();
@@ -626,6 +626,51 @@ async fn an_app_update_and_a_change_never_overlap_across_copies() {
     busy(other.hold_changes_for_update().unwrap_err());
     assert_eq!(wait_done(&f.engine).await.status, OperationStatus::Succeeded);
     other.hold_changes_for_update().unwrap();
+}
+
+#[tokio::test]
+async fn execute_passes_change_lock_to_boundaries_while_reads_do_not() {
+    let tmp = tempfile::tempdir().unwrap();
+    let inv_path = tmp.path().join("fleet.toml");
+    std::fs::write(&inv_path, INVENTORY).unwrap();
+    let fleet = FakeFleet::default();
+    healthy(&fleet, "mini-01", &["fleet", "macos-build"]);
+
+    let seen_locks: Arc<Mutex<Vec<bool>>> = Arc::default();
+    let seen_clone = seen_locks.clone();
+    let boundaries = fleet.clone();
+    let engine = Arc::new(
+        Engine::load(tmp.path().join("config.json"), Arc::new(MemorySecrets::default()))
+            .unwrap()
+            .with_desired_io(DesiredIo {
+                boundaries: Arc::new(move |_, lock| {
+                    seen_clone.locked().push(lock.is_some());
+                    (Arc::new(boundaries.clone()) as _, Arc::new(boundaries.clone()) as _)
+                }),
+                sleep: no_sleep,
+                resolve_ssh_transport: Arc::new(|target| {
+                    SshTransportIdentity::from_config(&format!(
+                        "hostname {target}.example.ts.net\nport 22\nuser runner\nproxycommand none\nproxyjump none\n"
+                    ))
+                }),
+            }),
+    );
+    engine.set_inventory_path(Some(inv_path.display().to_string())).unwrap();
+
+    let review = engine
+        .desired_review(ChangeRequest::Restart {
+            runner: "mini-01".into(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(*seen_locks.locked(), [false], "review is read-only and gets no lock");
+
+    engine.desired_execute(&review.id, no_secrets(), None).await.unwrap();
+    assert_eq!(wait_done(&engine).await.status, OperationStatus::Succeeded);
+    // recheck (false), spawn_change (true), post-change refresh (false).
+    assert_eq!(*seen_locks.locked(), [false, false, true, false]);
+    // Lock is released once the change finishes.
+    engine.hold_changes_for_update().unwrap();
 }
 
 #[tokio::test]

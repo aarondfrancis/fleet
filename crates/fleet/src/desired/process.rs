@@ -1,8 +1,11 @@
 //! The one boundary through which fleet operations run programs (`gh`, `ssh`,
 //! `tailscale`). Tests replace it, so they never touch a real host or org.
 
+#[cfg(unix)]
+use std::os::fd::{AsRawFd, BorrowedFd};
 #[cfg(not(windows))]
 use std::process::Stdio;
+use std::sync::Arc;
 use std::time::Duration;
 
 #[cfg(not(windows))]
@@ -116,25 +119,69 @@ impl CommandRunner for SubprocessRunner {
         timeout: Duration,
         non_zero: NonZeroExit,
     ) -> Result<CommandResult, CommandError> {
-        #[cfg(windows)]
-        return windows::run(command, input, timeout, non_zero);
-
-        #[cfg(not(windows))]
-        // This synchronous boundary is also called from Tokio tasks. A scoped thread
-        // keeps its private runtime outside any runtime entered by the caller.
-        std::thread::scope(|scope| {
-            scope
-                .spawn(|| {
-                    let runtime = tokio::runtime::Builder::new_current_thread()
-                        .enable_all()
-                        .build()
-                        .map_err(|e| CommandError::new(command, 1, &format!("cannot start command runtime: {e}")))?;
-                    runtime.block_on(run_subprocess(command, input, timeout, non_zero))
-                })
-                .join()
-                .expect("command runtime thread does not panic")
-        })
+        run_with_optional_lock(command, input, timeout, non_zero, None)
     }
+}
+
+/// Runs real programs while a shell supervisor in the child's process group keeps an
+/// inherited `change.lock` file descriptor open until the child exits. Even if the parent
+/// app quits mid-command and the child (such as OpenSSH) closes extra descriptors on
+/// startup, the supervisor holds the OS lock until the command finishes.
+#[derive(Debug, Clone)]
+pub struct LockedSubprocessRunner {
+    lock: Arc<std::fs::File>,
+}
+
+impl LockedSubprocessRunner {
+    pub fn new(lock: Arc<std::fs::File>) -> Self {
+        Self { lock }
+    }
+}
+
+impl CommandRunner for LockedSubprocessRunner {
+    fn run(
+        &self,
+        command: &[String],
+        input: Option<&str>,
+        timeout: Duration,
+        non_zero: NonZeroExit,
+    ) -> Result<CommandResult, CommandError> {
+        let lock = self
+            .lock
+            .try_clone()
+            .map_err(|e| CommandError::new(command, 1, &format!("cannot share change lock: {e}")))?;
+        run_with_optional_lock(command, input, timeout, non_zero, Some(lock))
+    }
+}
+
+fn run_with_optional_lock(
+    command: &[String],
+    input: Option<&str>,
+    timeout: Duration,
+    non_zero: NonZeroExit,
+    lock: Option<std::fs::File>,
+) -> Result<CommandResult, CommandError> {
+    #[cfg(windows)]
+    {
+        let _ = lock;
+        return windows::run(command, input, timeout, non_zero);
+    }
+
+    #[cfg(not(windows))]
+    // This synchronous boundary is also called from Tokio tasks. A scoped thread
+    // keeps its private runtime outside any runtime entered by the caller.
+    std::thread::scope(|scope| {
+        scope
+            .spawn(move || {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .map_err(|e| CommandError::new(command, 1, &format!("cannot start command runtime: {e}")))?;
+                runtime.block_on(run_subprocess(command, input, timeout, non_zero, lock))
+            })
+            .join()
+            .expect("command runtime thread does not panic")
+    })
 }
 
 #[cfg(not(windows))]
@@ -143,14 +190,26 @@ async fn run_subprocess(
     input: Option<&str>,
     timeout: Duration,
     non_zero: NonZeroExit,
+    lock: Option<std::fs::File>,
 ) -> Result<CommandResult, CommandError> {
     let Some((program, args)) = command.split_first() else {
         return Err(CommandError::new(command, 127, "empty command"));
     };
     let deadline = tokio::time::Instant::now() + timeout;
-    let mut builder = Command::new(program);
+    let mut builder = if lock.is_some() {
+        // Keep `/bin/sh` alive around `"$@"` (no implicit `exec` optimization) so it retains
+        // the inherited lock descriptor even when `ssh` calls `closefrom(3)` on startup.
+        let mut sh = Command::new("/bin/sh");
+        sh.args(["-c", "\"$@\"; rc=$?; exit \"$rc\"", "fleet-change-lock"])
+            .arg(program)
+            .args(args);
+        sh
+    } else {
+        let mut direct = Command::new(program);
+        direct.args(args);
+        direct
+    };
     builder
-        .args(args)
         // Also covers Tailscale invoked through an SSH ProxyCommand.
         .env("TAILSCALE_BE_CLI", "1")
         .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
@@ -160,7 +219,29 @@ async fn run_subprocess(
     // Descendants can retain the pipes after the immediate child exits.
     #[cfg(unix)]
     builder.process_group(0);
+    // Duplicate the lock onto an fd >= 3 (avoiding stdio) and clear CLOEXEC in the child.
+    #[cfg(unix)]
+    let held_lock_fd = if let Some(lock_file) = lock {
+        let dup = rustix::io::fcntl_dupfd_cloexec(&lock_file, 3)
+            .map_err(|e| CommandError::new(command, 1, &format!("cannot share change lock: {e}")))?;
+        let raw_fd = dup.as_raw_fd();
+        // SAFETY: Runs in the child after fork() and before exec(). `dup` stays open in the
+        // parent until `spawn()` returns, so `raw_fd` (>= 3) is valid in the child, and
+        // `fcntl(F_SETFD)` is async-signal-safe.
+        unsafe {
+            builder.pre_exec(move || {
+                let fd = BorrowedFd::borrow_raw(raw_fd);
+                rustix::io::fcntl_setfd(fd, rustix::io::FdFlags::empty()).map_err(std::io::Error::from)
+            });
+        }
+        drop(lock_file);
+        Some(dup)
+    } else {
+        None
+    };
     let mut child = builder.spawn().map_err(|e| spawn_error(command, program, &e))?;
+    #[cfg(unix)]
+    drop(held_lock_fd);
     // Keep this before wait() clears the child ID; the process group may outlive it.
     #[cfg(unix)]
     let process_group = child
@@ -362,5 +443,126 @@ mod tests {
             )
             .unwrap_err();
         assert_eq!(e.to_string(), "/nonexistent/fleet-test is not installed");
+    }
+
+    #[test]
+    fn locked_runner_delivers_stdin_output_and_exit_code() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock_path = dir.path().join("change.lock");
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&lock_path)
+            .unwrap();
+        file.try_lock().unwrap();
+        let runner = LockedSubprocessRunner::new(Arc::new(file));
+
+        let result = runner
+            .run(
+                &sh("cat; printf err >&2; exit 7"),
+                Some("payload"),
+                Duration::from_secs(10),
+                NonZeroExit::Return,
+            )
+            .unwrap();
+        assert_eq!(
+            result,
+            CommandResult {
+                stdout: "payload".into(),
+                stderr: "err".into(),
+                returncode: 7,
+            }
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn locked_subprocess_keeps_lock_held_after_parent_drops_handle_and_child_closes_fds() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock_path = dir.path().join("change.lock");
+        let marker = dir.path().join("started");
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&lock_path)
+            .unwrap();
+        file.try_lock().unwrap();
+
+        // Simulate OpenSSH closing all descriptors above stderr (closefrom(3)).
+        let command = vec![
+            "/usr/bin/perl".into(),
+            "-e".into(),
+            "use POSIX (); POSIX::close($_) for 3..64; open(my $f, '>', $ARGV[0]) or die $!; close($f); select(undef, undef, undef, 0.5);".into(),
+            marker.to_string_lossy().into_owned(),
+        ];
+
+        // Move the ONLY Rust File handle to change.lock into run_subprocess, which drops it
+        // immediately after spawn(). Only the `/bin/sh` supervisor holds the OS lock now.
+        let handle = tokio::spawn(async move {
+            run_subprocess(&command, None, Duration::from_secs(10), NonZeroExit::Error, Some(file)).await
+        });
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !marker.exists() {
+            assert!(Instant::now() < deadline, "child never reached steady state");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        let probe = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&lock_path)
+            .unwrap();
+        assert!(
+            matches!(probe.try_lock(), Err(std::fs::TryLockError::WouldBlock)),
+            "change.lock must stay held by the supervisor while the child runs"
+        );
+
+        handle.await.unwrap().unwrap();
+        probe
+            .try_lock()
+            .expect("change.lock must be released once the child exits");
+    }
+
+    #[test]
+    fn locked_runner_timeout_kills_supervisor_and_releases_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock_path = dir.path().join("change.lock");
+        let marker = dir.path().join("descendant-survived");
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&lock_path)
+            .unwrap();
+        file.try_lock().unwrap();
+        let runner = LockedSubprocessRunner::new(Arc::new(file));
+
+        let command = vec![
+            "/bin/sh".into(),
+            "-c".into(),
+            "(sleep 0.4; printf survived > \"$1\") & wait".into(),
+            "fleet-lock-timeout-test".into(),
+            marker.to_string_lossy().into_owned(),
+        ];
+        let error = runner
+            .run(&command, None, Duration::from_millis(100), NonZeroExit::Error)
+            .unwrap_err();
+        assert_eq!(error.returncode, 124);
+        drop(runner);
+
+        let probe = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&lock_path)
+            .unwrap();
+        probe
+            .try_lock()
+            .expect("change.lock must be free after timeout cleanup and runner drop");
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(!marker.exists(), "descendant survived locked timeout cleanup");
     }
 }
