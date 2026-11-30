@@ -101,6 +101,7 @@ fn refuse_this_mac(ssh: &SshResolution, host: &Host) -> Result<(), EngineError> 
 const TAILNET_PENDING: &str = "The app hasn't read this Mac's tailnet names yet, so this host might be this Mac. Wait a moment and review the change again.";
 
 const CHANGE_RUNNING: &str = "Another change is running; wait for it to finish.";
+const LOCK_BUSY: &str = "Another change is running, or Runner Dashboard is updating, in this or another copy of the app. Wait for it to finish.";
 
 /// Apply, Retire and Decommission are off until the desired-state rewrite.
 /// The app, the local API and this engine all refuse them; Restart still works.
@@ -117,6 +118,19 @@ pub fn change_disabled(request: &ChangeRequest) -> Option<String> {
 /// Why a change kind is turned off, as shown to the user.
 pub fn disabled_message(action: &str) -> String {
     format!("{action} is turned off until the desired-state rewrite. The dashboard only reads runners for now.")
+}
+
+/// The lock every fleet change and every app update holds, across all copies of the app. An
+/// update passes it to its installer, which keeps it after the app quits. The OS releases it
+/// when the last process holding it exits, so a crash never leaves it stuck.
+#[derive(Debug)]
+pub struct ChangeLock(std::fs::File);
+
+impl ChangeLock {
+    /// A handle a child process can inherit, so it holds the lock too.
+    pub fn share(&self) -> std::io::Result<std::fs::File> {
+        self.0.try_clone()
+    }
 }
 
 /// Releases the change slot `take_review` reserved, however the execute ends.
@@ -439,6 +453,8 @@ impl Engine {
         confirmation: Option<String>,
     ) -> Result<(), EngineError> {
         self.ensure_live_desired()?;
+        // Before the review is used up, so a busy lock leaves it to run later.
+        let lock = self.take_change_lock()?;
         let review = self.take_review(review_id, confirmation.as_deref())?;
         let starting = Starting(self);
         let (inventory, host_id) = self.recheck(&review).await?;
@@ -449,8 +465,32 @@ impl Engine {
             windows_service_password: Transient::new(secrets.service_password),
             linux_sudo_password: Transient::new(secrets.sudo_password),
         };
-        self.spawn_change(inventory, review.view.request, host_id, secrets);
+        self.spawn_change(inventory, review.view.request, host_id, secrets, lock);
         Ok(())
+    }
+
+    /// Takes the change lock for an app update, unless a change or another update holds it.
+    pub fn hold_changes_for_update(&self) -> Result<ChangeLock, EngineError> {
+        self.take_change_lock()
+    }
+
+    fn take_change_lock(&self) -> Result<ChangeLock, EngineError> {
+        let path = self.config_path.with_file_name("change.lock");
+        let storage = |e: std::io::Error| EngineError::Storage(format!("{}: {e}", path.display()));
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(storage)?;
+        }
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&path)
+            .map_err(storage)?;
+        match file.try_lock() {
+            Ok(()) => Ok(ChangeLock(file)),
+            Err(std::fs::TryLockError::WouldBlock) => Err(EngineError::Invalid(LOCK_BUSY.into())),
+            Err(std::fs::TryLockError::Error(e)) => Err(storage(e)),
+        }
     }
 
     /// The review, used up, if it is ready and confirmed and no change is running.
@@ -543,7 +583,14 @@ impl Engine {
     }
 
     /// Carries out the change, records how it ended, then checks the host again.
-    fn spawn_change(self: &Arc<Self>, inventory: Inventory, request: ChangeRequest, host_id: String, secrets: Secrets) {
+    fn spawn_change(
+        self: &Arc<Self>,
+        inventory: Inventory,
+        request: ChangeRequest,
+        host_id: String,
+        secrets: Secrets,
+        lock: ChangeLock,
+    ) {
         let engine = self.clone();
         tokio::spawn(async move {
             // Changes go over SSH only: the review and the recheck refused this Mac.
@@ -569,6 +616,8 @@ impl Engine {
             .await
             .map_err(|e| e.to_string())
             .and_then(|r| r.map_err(|e| e.0));
+            // Released before the result shows, so whoever sees it finished can start the next one.
+            drop(lock);
 
             if let Some(op) = engine.desired.locked().operation.as_mut() {
                 op.finished_at = Some(Utc::now());

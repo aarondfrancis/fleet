@@ -80,7 +80,18 @@ export const commands = {
       ? invoke("get_local_api_status")
       : Promise.resolve({ enabled: false, url: null, error: "Only in the desktop app", discoveryFile: null }),
   setLocalApi: (on: boolean) => updateConfig("set_local_api", { on }),
+
+  // Updates from main, built in the checkout the app came from.
+  checkAppUpdate: (): Promise<AppUpdate> => (isTauri ? invoke("check_app_update") : Promise.resolve({ state: "development" })),
+  installAppUpdate: () => invoke<void>("install_app_update"),
 };
+
+/** Mirrors `AppUpdate` in src-tauri/src/app_update.rs, which has no generated binding. */
+export type AppUpdate =
+  | { state: "development" }
+  | { state: "upToDate"; current: string }
+  | { state: "available"; current: string; latest: string }
+  | { state: "checkFailed"; current: string; error: string };
 
 /** Mirrors `LocalApiStatus` in src-tauri/src/local_api.rs, which has no generated binding. */
 export interface LocalApiStatus {

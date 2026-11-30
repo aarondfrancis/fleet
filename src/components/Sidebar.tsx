@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FleetView } from "../bindings/FleetView";
 import type { MachineView } from "../bindings/MachineView";
 import type { RunnerView } from "../bindings/RunnerView";
@@ -7,7 +7,7 @@ import { selectionId, showsAddMachine, type Selection } from "../lib/nav";
 import { machineNeedsChanges, runnerNeedsChanges } from "../lib/desired";
 import { busySince, hasWarning, machineDot, machineSummary, machineTooltip, runnerStatus, tailnetState } from "../lib/status";
 import { movingRepos, retiringRepos } from "../lib/rollout";
-import { emitEvent } from "../lib/tauri";
+import { commands, emitEvent, type AppUpdate } from "../lib/tauri";
 import { useUi } from "../store";
 import { Icon } from "./icons";
 import { Elapsed, EmptyLine, StatusDot, TimeAgo } from "./ui";
@@ -162,7 +162,54 @@ function Footer({ view }: { view: FleetView }) {
     <div className="flex h-9 shrink-0 items-center gap-2 border-t border-line px-3 text-[11px] text-ink-2">
       <StatusDot tone={problem ? "warn" : "ok"} size={6} />
       <span className="min-w-0 flex-1 truncate" title={typeof text === "string" ? text : undefined}>{text}</span>
+      <UpdateButton />
       <button type="button" aria-label="Settings" title="Settings (⌘,)" onClick={() => emitEvent("open-settings")} className="flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-hover"><Icon name="settings" /></button>
     </div>
+  );
+}
+
+const UPDATE_CHECK_MS = 60 * 60 * 1000;
+
+/** Shown only when main has a commit this build doesn't. */
+function UpdateButton() {
+  const [update, setUpdate] = useState<AppUpdate | null>(null);
+  const [installing, setInstalling] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const check = () => commands.checkAppUpdate().then(setUpdate, (e) => console.error("Couldn't check for an update", e));
+    check();
+    const timer = setInterval(check, UPDATE_CHECK_MS);
+    return () => clearInterval(timer);
+  }, []);
+
+  if (update?.state !== "available") return null;
+  const install = async () => {
+    setInstalling(true);
+    setError(null);
+    try {
+      await commands.installAppUpdate();
+      setUpdate(await commands.checkAppUpdate());
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setInstalling(false);
+    }
+  };
+  const title = installing
+    ? "Building the new version. This takes a few minutes. The app closes and opens again when it's ready."
+    : error ?? `A newer version is on main (${update.latest.slice(0, 12)}). This build is ${update.current}. Update installs it and opens the app again.`;
+  return (
+    <button
+      type="button"
+      onClick={install}
+      disabled={installing}
+      title={title}
+      className={`flex h-6 shrink-0 items-center rounded-md px-2 text-[11px] font-medium whitespace-nowrap disabled:opacity-60 ${
+        error ? "border border-bad/30 text-bad hover:bg-bad/10" : "bg-accent text-white hover:brightness-110"
+      }`}
+    >
+      {installing ? "Updating…" : error ? "Update failed · retry" : "Update"}
+    </button>
   );
 }

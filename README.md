@@ -151,6 +151,14 @@ None of them start automatically.
 - **Install app to /Applications** runs `scripts/install-app.sh`. It builds the app and quits a
   running copy. The new copy is staged beside `/Applications/Runner Dashboard.app`, then
   swapped in with two renames.
+- The installed app updates itself from its **Update** button. It checks GitHub's `main` at
+  launch and every hour, and shows the button in the sidebar footer when `main` has another
+  commit. A click resets the app's own source copy
+  (`~/Library/Caches/dev.runnerdashboard.app/source`) to `main`, builds it with that
+  revision's `scripts/install-app.sh`, and replaces the running copy, which then opens again.
+  It needs Git, Rust, pnpm and Xcode's command line tools, never reads or changes your own
+  checkouts, and waits while a fleet change runs. The log is
+  `~/Library/Logs/dev.runnerdashboard.app/update.log`.
 - **Fleet parity** is the read-only comparison with Runner Fleet; see
   [docs/FLEET.md](docs/FLEET.md#parity-with-runner-fleet).
 - **Tests** runs the verify loop from [AGENTS.md](AGENTS.md).

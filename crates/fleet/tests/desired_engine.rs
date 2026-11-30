@@ -12,7 +12,7 @@ use fleet::desired::model::{FleetPlanAction, GithubRunner, LocalRunner};
 use fleet::desired::remote::{InstallRequest, Transient};
 use fleet::desired::testing::{FakeFleet, no_sleep};
 use fleet::engine::desired::{ChangeSecrets, DesiredIo, SshTransportIdentity};
-use fleet::engine::{Engine, MemorySecrets};
+use fleet::engine::{Engine, EngineError, MemorySecrets};
 use fleet::fleet_plan::{ChangeRequest, MachineDesired, OperationStatus, OperationView};
 use fleet::model::{DataSource, MachineConnection, MachineView};
 use fleet::sync::MutexExt;
@@ -601,6 +601,31 @@ async fn a_second_execute_waits_its_turn_and_keeps_its_review() {
 
     f.engine.desired_execute(&loser.id, no_secrets(), None).await.unwrap();
     assert_eq!(wait_done(&f.engine).await.status, OperationStatus::Succeeded);
+}
+
+#[tokio::test]
+async fn an_app_update_and_a_change_never_overlap_across_copies() {
+    let f = fixture(INVENTORY);
+    // A second copy of the app reads the same config folder, and so shares the lock.
+    let other = Engine::load(f._tmp.path().join("config.json"), Arc::new(MemorySecrets::default())).unwrap();
+    let busy = |e: EngineError| assert!(e.to_string().contains("Runner Dashboard is updating"), "{e}");
+
+    let review = review_restart(&f).await;
+    let update = other.hold_changes_for_update().unwrap();
+    busy(
+        f.engine
+            .desired_execute(&review.id, no_secrets(), None)
+            .await
+            .unwrap_err(),
+    );
+    busy(f.engine.hold_changes_for_update().unwrap_err());
+    drop(update);
+
+    // The refused change kept its review.
+    f.engine.desired_execute(&review.id, no_secrets(), None).await.unwrap();
+    busy(other.hold_changes_for_update().unwrap_err());
+    assert_eq!(wait_done(&f.engine).await.status, OperationStatus::Succeeded);
+    other.hold_changes_for_update().unwrap();
 }
 
 #[tokio::test]

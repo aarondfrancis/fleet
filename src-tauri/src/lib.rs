@@ -1,3 +1,4 @@
+mod app_update;
 mod commands;
 mod keychain;
 mod local_api;
@@ -188,6 +189,8 @@ pub fn run() {
             commands::desired_review,
             commands::desired_execute,
             commands::desired_dismiss_operation,
+            commands::check_app_update,
+            commands::install_app_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Runner Dashboard");
