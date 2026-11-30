@@ -127,10 +127,11 @@ pub fn disabled_message(action: &str) -> String {
     format!("{action} is turned off until the desired-state rewrite. The dashboard only reads runners for now.")
 }
 
-/// The lock every fleet change and every app update holds, across all copies of the app.
+/// The lock every fleet change and every app update holds for this macOS user account,
+/// across all copies of the app and direct Terminal runs of `scripts/install-app.sh`.
 /// Both fleet changes and app updates pass a shared handle to their child processes so the
-/// lock stays held even if the app quits mid-operation. The OS releases it when the last
-/// process holding it exits, so a crash never leaves it stuck.
+/// lock stays held until the command finishes or times out, even if the app quits. The OS
+/// releases it when the last process holding it exits, so a crash never leaves it stuck.
 #[derive(Debug)]
 pub struct ChangeLock {
     file: std::fs::File,

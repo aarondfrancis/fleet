@@ -2,6 +2,8 @@
 //! `tailscale`). Tests replace it, so they never touch a real host or org.
 
 #[cfg(unix)]
+use std::io::Read as _;
+#[cfg(unix)]
 use std::os::fd::{AsRawFd, BorrowedFd};
 #[cfg(not(windows))]
 use std::process::Stdio;
@@ -123,14 +125,63 @@ impl CommandRunner for SubprocessRunner {
     }
 }
 
-/// Runs real programs while a shell supervisor in the child's process group keeps an
-/// inherited `change.lock` file descriptor open until the child exits. Even if the parent
-/// app quits mid-command and the child (such as OpenSSH) closes extra descriptors on
-/// startup, the supervisor holds the OS lock until the command finishes.
+/// Runs real programs while a Perl supervisor in the child's process group keeps an
+/// inherited `change.lock` file descriptor open until the child exits or its deadline
+/// expires. Even if the parent app quits mid-command and the child (such as OpenSSH)
+/// closes extra descriptors on startup, the supervisor holds the OS lock until the
+/// command finishes or times out, then terminates the whole process group.
 #[derive(Debug, Clone)]
 pub struct LockedSubprocessRunner {
     lock: Arc<std::fs::File>,
 }
+
+/// Supervisor script for `LockedSubprocessRunner`:
+/// - Runs inside the child's `process_group(0)` while holding the inherited `change.lock` fd.
+/// - Reports `exec` failures back to Rust via an `O_CLOEXEC` pipe so missing executables keep
+///   their original OS error instead of looking like an exit-127 program.
+/// - Enforces the command deadline itself, killing the entire process group (`kill KILL, -$$`)
+///   so a hung command cannot hold `change.lock` past its timeout even if the app quits.
+#[cfg(unix)]
+const LOCK_SUPERVISOR_PERL: &str = r#"
+use strict;
+use warnings;
+no warnings 'exec';
+use Fcntl qw(F_SETFD FD_CLOEXEC);
+use POSIX qw(:sys_wait_h);
+use Time::HiRes qw(clock_gettime CLOCK_MONOTONIC sleep);
+
+my ($timeout_ms, $err_fd, $prog, @args) = @ARGV;
+open(my $ew, ">&=", $err_fd) or die "exec err fd $err_fd: $!\n";
+fcntl($ew, F_SETFD, FD_CLOEXEC) or die "cloexec err fd: $!\n";
+
+my $pid = fork();
+die "fork: $!\n" unless defined $pid;
+if ($pid == 0) {
+    exec { $prog } ($prog, @args);
+    my $errno = $! + 0;
+    syswrite($ew, "$errno\n");
+    POSIX::_exit(127);
+}
+close($ew);
+
+my $deadline = clock_gettime(CLOCK_MONOTONIC) + ($timeout_ms / 1000.0);
+while (1) {
+    my $res = waitpid($pid, WNOHANG);
+    if ($res == $pid) {
+        my $status = $?;
+        if ($status & 127) {
+            POSIX::_exit(128 + ($status & 127));
+        }
+        POSIX::_exit($status >> 8);
+    }
+    if (clock_gettime(CLOCK_MONOTONIC) >= $deadline) {
+        kill("KILL", -$$);
+        POSIX::_exit(124);
+    }
+    my $remaining = $deadline - clock_gettime(CLOCK_MONOTONIC);
+    sleep($remaining < 0.05 ? ($remaining > 0 ? $remaining : 0.001) : 0.05);
+}
+"#;
 
 impl LockedSubprocessRunner {
     pub fn new(lock: Arc<std::fs::File>) -> Self {
@@ -196,18 +247,53 @@ async fn run_subprocess(
         return Err(CommandError::new(command, 127, "empty command"));
     };
     let deadline = tokio::time::Instant::now() + timeout;
-    let mut builder = if lock.is_some() {
-        // Keep `/bin/sh` alive around `"$@"` (no implicit `exec` optimization) so it retains
-        // the inherited lock descriptor even when `ssh` calls `closefrom(3)` on startup.
-        let mut sh = Command::new("/bin/sh");
-        sh.args(["-c", "\"$@\"; rc=$?; exit \"$rc\"", "fleet-change-lock"])
+    // Give the supervisor's fallback deadline a small margin past Rust's own timeout so an alive
+    // parent reports `timed out after Ns` cleanly, while an exited parent still bounds the lock.
+    let supervisor_timeout_ms = u64::try_from(timeout.as_millis())
+        .unwrap_or(u64::MAX)
+        .saturating_add(250);
+    #[cfg(unix)]
+    let (mut exec_err_rx, held_fds) = if let Some(lock_file) = lock {
+        let (rx, tx) =
+            std::io::pipe().map_err(|e| CommandError::new(command, 1, &format!("cannot create exec pipe: {e}")))?;
+        let lock_dup = rustix::io::fcntl_dupfd_cloexec(&lock_file, 3)
+            .map_err(|e| CommandError::new(command, 1, &format!("cannot share change lock: {e}")))?;
+        let err_dup = rustix::io::fcntl_dupfd_cloexec(&tx, 3)
+            .map_err(|e| CommandError::new(command, 1, &format!("cannot share exec pipe: {e}")))?;
+        drop(lock_file);
+        drop(tx);
+        (Some(rx), Some((lock_dup, err_dup)))
+    } else {
+        (None, None)
+    };
+    #[cfg(not(unix))]
+    let _ = lock;
+
+    let mut builder = {
+        #[cfg(unix)]
+        if let Some((_, ref err_dup)) = held_fds {
+            let mut perl = Command::new("/usr/bin/perl");
+            perl.args([
+                "-e",
+                LOCK_SUPERVISOR_PERL,
+                "--",
+                &supervisor_timeout_ms.to_string(),
+                &err_dup.as_raw_fd().to_string(),
+            ])
             .arg(program)
             .args(args);
-        sh
-    } else {
-        let mut direct = Command::new(program);
-        direct.args(args);
-        direct
+            perl
+        } else {
+            let mut direct = Command::new(program);
+            direct.args(args);
+            direct
+        }
+        #[cfg(not(unix))]
+        {
+            let mut direct = Command::new(program);
+            direct.args(args);
+            direct
+        }
     };
     builder
         // Also covers Tailscale invoked through an SSH ProxyCommand.
@@ -219,29 +305,26 @@ async fn run_subprocess(
     // Descendants can retain the pipes after the immediate child exits.
     #[cfg(unix)]
     builder.process_group(0);
-    // Duplicate the lock onto an fd >= 3 (avoiding stdio) and clear CLOEXEC in the child.
+    // Clear CLOEXEC in the child for the duplicated lock fd and exec-error pipe fd (>= 3).
     #[cfg(unix)]
-    let held_lock_fd = if let Some(lock_file) = lock {
-        let dup = rustix::io::fcntl_dupfd_cloexec(&lock_file, 3)
-            .map_err(|e| CommandError::new(command, 1, &format!("cannot share change lock: {e}")))?;
-        let raw_fd = dup.as_raw_fd();
-        // SAFETY: Runs in the child after fork() and before exec(). `dup` stays open in the
-        // parent until `spawn()` returns, so `raw_fd` (>= 3) is valid in the child, and
-        // `fcntl(F_SETFD)` is async-signal-safe.
+    if let Some((ref lock_dup, ref err_dup)) = held_fds {
+        let lock_raw = lock_dup.as_raw_fd();
+        let err_raw = err_dup.as_raw_fd();
+        // SAFETY: Runs in the child after fork() and before exec(). Both descriptors stay open
+        // in `held_fds` until `spawn()` returns, so `lock_raw` and `err_raw` (>= 3) are valid
+        // open descriptors in the child, and `fcntl(F_SETFD)` is async-signal-safe.
         unsafe {
             builder.pre_exec(move || {
-                let fd = BorrowedFd::borrow_raw(raw_fd);
-                rustix::io::fcntl_setfd(fd, rustix::io::FdFlags::empty()).map_err(std::io::Error::from)
+                rustix::io::fcntl_setfd(BorrowedFd::borrow_raw(lock_raw), rustix::io::FdFlags::empty())
+                    .map_err(std::io::Error::from)?;
+                rustix::io::fcntl_setfd(BorrowedFd::borrow_raw(err_raw), rustix::io::FdFlags::empty())
+                    .map_err(std::io::Error::from)
             });
         }
-        drop(lock_file);
-        Some(dup)
-    } else {
-        None
-    };
+    }
     let mut child = builder.spawn().map_err(|e| spawn_error(command, program, &e))?;
     #[cfg(unix)]
-    drop(held_lock_fd);
+    drop(held_fds);
     // Keep this before wait() clears the child ID; the process group may outlive it.
     #[cfg(unix)]
     let process_group = child
@@ -270,6 +353,15 @@ async fn run_subprocess(
             });
         }
     };
+    #[cfg(unix)]
+    if let Some(ref mut rx) = exec_err_rx {
+        let mut buf = String::new();
+        if rx.read_to_string(&mut buf).is_ok()
+            && let Ok(errno) = buf.trim().parse::<i32>()
+        {
+            return Err(spawn_error(command, program, &std::io::Error::from_raw_os_error(errno)));
+        }
+    }
     non_zero.check(command, result)
 }
 
@@ -564,5 +656,120 @@ mod tests {
             .expect("change.lock must be free after timeout cleanup and runner drop");
         std::thread::sleep(Duration::from_millis(500));
         assert!(!marker.exists(), "descendant survived locked timeout cleanup");
+    }
+
+    #[test]
+    fn locked_runner_reports_missing_program_and_preserves_exit_127() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock_path = dir.path().join("change.lock");
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&lock_path)
+            .unwrap();
+        file.try_lock().unwrap();
+        let runner = LockedSubprocessRunner::new(Arc::new(file));
+
+        let missing = runner
+            .run(
+                &["/nonexistent/fleet-test".into()],
+                None,
+                Duration::from_secs(5),
+                NonZeroExit::Return,
+            )
+            .unwrap_err();
+        assert_eq!(missing.to_string(), "/nonexistent/fleet-test is not installed");
+
+        let real_127 = runner
+            .run(&sh("exit 127"), None, Duration::from_secs(5), NonZeroExit::Return)
+            .unwrap();
+        assert_eq!(real_127.returncode, 127);
+    }
+
+    #[test]
+    fn locked_supervisor_enforces_deadline_and_frees_lock_after_parent_exits() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock_path = dir.path().join("change.lock");
+        let marker = dir.path().join("started");
+
+        // Spawn a separate parent process that acquires change.lock, launches the real
+        // LOCK_SUPERVISOR_PERL around `sleep 10` with a 300ms deadline, then exits immediately
+        // (simulating an app quit/crash while SSH is hung).
+        let helper = r#"
+use strict;
+use warnings;
+use Fcntl qw(:flock F_SETFD);
+use POSIX ();
+
+my ($lock_path, $marker, $supervisor) = @ARGV;
+open(my $lf, "+>>", $lock_path) or die "open lock: $!\n";
+flock($lf, LOCK_EX | LOCK_NB) or die "flock: $!\n";
+fcntl($lf, F_SETFD, 0) or die "clear cloexec lock: $!\n";
+
+pipe(my $er, my $ew) or die "pipe: $!\n";
+fcntl($ew, F_SETFD, 0) or die "clear cloexec pipe: $!\n";
+my $err_fd = fileno($ew);
+
+my $pid = fork();
+die "fork: $!\n" unless defined $pid;
+if ($pid == 0) {
+    close($er);
+    POSIX::setsid() or die "setsid: $!\n";
+    exec(
+        "/usr/bin/perl", "-e", $supervisor, "--", "300", "$err_fd",
+        "/bin/sh", "-c", 'printf ready > "$1"; exec sleep 10', "sh", $marker
+    );
+    POSIX::_exit(127);
+}
+# Wait until the child command is running, then exit the parent abruptly without killing child.
+my $deadline = time() + 5;
+while (!-e $marker) {
+    die "child never started\n" if time() > $deadline;
+    select(undef, undef, undef, 0.02);
+}
+POSIX::_exit(0);
+"#;
+
+        let status = std::process::Command::new("/usr/bin/perl")
+            .args([
+                "-e",
+                helper,
+                "--",
+                &lock_path.to_string_lossy(),
+                &marker.to_string_lossy(),
+                LOCK_SUPERVISOR_PERL,
+            ])
+            .status()
+            .unwrap();
+        assert!(status.success(), "helper parent failed");
+
+        let probe = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&lock_path)
+            .unwrap();
+        // Right after parent exits, the detached supervisor MUST still hold change.lock.
+        assert!(
+            matches!(probe.try_lock(), Err(std::fs::TryLockError::WouldBlock)),
+            "detached supervisor must hold change.lock immediately after parent exit"
+        );
+
+        // Within ~2s (far shorter than `sleep 10`), the supervisor's own 300ms deadline must
+        // kill the process group and release change.lock.
+        let started = Instant::now();
+        let deadline = started + Duration::from_secs(3);
+        loop {
+            if probe.try_lock().is_ok() {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "detached supervisor failed to enforce deadline and release change.lock"
+            );
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        assert!(started.elapsed() < Duration::from_secs(3), "lock release took too long");
     }
 }

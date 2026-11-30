@@ -34,9 +34,10 @@ if [ ! -w "$DEST_DIR" ]; then
   exit 1
 fi
 
-# One fleet change or app update at a time on this machine, whether started from Terminal or
-# from the app. The in-app updater passes its held change.lock on stdin (fd 0); verify that
-# stdin really is change.lock and holds the lock before reusing it, otherwise lock fd 8 here.
+# One fleet change or app update at a time for this macOS user account, whether started from
+# Terminal or from the app. The in-app updater passes its held change.lock on stdin (fd 0);
+# verify that stdin really is change.lock and holds the lock before reusing it, otherwise lock
+# fd 8 here. Cross-account installs into the same folder are serialized by fd 9 below.
 change_lock="${CHANGE_LOCK:-$HOME/Library/Application Support/dev.runnerdashboard.app/change.lock}"
 case "$change_lock" in
   /*) ;;
