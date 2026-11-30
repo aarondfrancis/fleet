@@ -10,10 +10,11 @@
 \*   - crates/fleet/src/desired/mod.rs:
 \*       real_boundaries_with_lock
 \*   - crates/fleet/src/desired/process.rs:
-\*       LockedSubprocessRunner::run (Perl supervisor in process_group(0) keeps inherited
-\*       change.lock fd >= 3 open even if app quits and ssh calls closefrom(3), reports
-\*       exec failures over an O_CLOEXEC pipe, and enforces the command deadline internally
-\*       via `kill("KILL", -$$)` so a detached command cannot strand change.lock)
+\*       LockedSubprocessRunner::run (Perl supervisor in process_group(0) holds inherited
+\*       change.lock fd >= 3 and marks it CLOEXEC before fork/exec so neither ssh nor any
+\*       background descendant can retain it past supervisor exit; reports exec failures
+\*       over an O_CLOEXEC pipe; enforces the command deadline internally via
+\*       `kill("KILL", -$$)` — verified by runtime tests in process.rs, not TLA+ liveness)
 \*   - src-tauri/src/commands.rs:
 \*       commands::desired_execute, commands::install_app_update
 \*   - src-tauri/src/app_update.rs:

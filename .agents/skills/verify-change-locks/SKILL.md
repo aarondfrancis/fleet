@@ -12,7 +12,7 @@ Checks the TLA+ model of Runner Dashboard's `change.lock` and per-folder `.Runne
 
 ## Coverage record
 
-**Synced commit:** `3a0754976b1babbb1e2ac215ba8ec25b952f0e2c`
+**Synced commit:** `f6e93843109d492a35e1a52c4372d8c142d08b9d`
 
 Check whether your change touches any of these files or symbols:
 
@@ -20,7 +20,7 @@ Check whether your change touches any of these files or symbols:
 | --- | --- | --- |
 | `crates/fleet/src/engine_desired.rs` | `ChangeLock`, `ChangeLock::path`, `ChangeLock::share`, `Engine::desired_execute`, `Engine::hold_changes_for_update`, `Engine::take_change_lock`, `Engine::take_review`, `Engine::spawn_change` | Acquiring `change.lock` (`flock` non-blocking) and cloning a shared handle before `take_review`, holding across `recheck().await` and `spawn_change`'s `run_blocking`, passing the shared lock to boundaries, dropping `lock` before updating `store.operation`, and releasing on error. |
 | `crates/fleet/src/desired/mod.rs` | `real_boundaries_with_lock` | Wiring `LockedSubprocessRunner` into mutating fleet-change boundaries while read-only paths use `SubprocessRunner`. |
-| `crates/fleet/src/desired/process.rs` | `LockedSubprocessRunner::run`, `LOCK_SUPERVISOR_PERL`, `run_subprocess` | Running fleet-change commands under a Perl supervisor in `process_group(0)` with `change.lock` duplicated to an fd >= 3 (`FD_CLOEXEC` cleared), reporting `exec` failures over an `O_CLOEXEC` pipe, and enforcing the command deadline internally (`kill("KILL", -$$)`) so `change.lock` stays held across app quits and `ssh`'s `closefrom(3)` without stranding past timeout. |
+| `crates/fleet/src/desired/process.rs` | `LockedSubprocessRunner::run`, `LOCK_SUPERVISOR_PERL`, `run_subprocess` | Running fleet-change commands under a Perl supervisor in `process_group(0)` with `change.lock` duplicated to an fd >= 3 (`FD_CLOEXEC` cleared across `exec` of Perl, then re-marked `FD_CLOEXEC` before `fork`/`exec` of the child so descendants never inherit `change.lock`) and `exec` errors reported over an `O_CLOEXEC` pipe. Deadline enforcement (`kill("KILL", -$$)`) is covered by runtime tests in `process.rs`, not by TLA+ liveness. |
 | `src-tauri/src/commands.rs` | `desired_execute`, `install_app_update` | Entry points acquiring `change.lock` via `Engine::desired_execute` and `Engine::hold_changes_for_update`. |
 | `src-tauri/src/app_update.rs` | `install` | Sharing `change.lock` via `.stdin(lock.share()?)`, passing `CHANGE_LOCK`, setting `process_group(0)`, and awaiting `.status().await`. |
 | `src-tauri/src/app_update.sh` | Entire script | Fetching `main` into `$SOURCE`, then `exec sh scripts/install-app.sh` (keeping stdin fd 0 = `change.lock`). |
@@ -30,7 +30,7 @@ Check whether your change touches any of these files or symbols:
 Check whether covered code drifted since the synced commit (including uncommitted edits):
 
 ```sh
-git diff --stat 3a0754976b1babbb1e2ac215ba8ec25b952f0e2c -- \
+git diff --stat f6e93843109d492a35e1a52c4372d8c142d08b9d -- \
   crates/fleet/src/engine_desired.rs \
   crates/fleet/src/desired/mod.rs \
   crates/fleet/src/desired/process.rs \
@@ -71,12 +71,12 @@ Always read every result with the pstack `/statechart` skill against:
 
 The model explores **2,128 distinct states** and **all 9 checks pass**:
 
-- `NoOverlappingFleetChanges` — `LockedSubprocessRunner`'s `/bin/sh` supervisor holds `change.lock` until `ssh` exits, even if the app quits and restarts mid-change.
+- `NoOverlappingFleetChanges` — `LockedSubprocessRunner`'s Perl supervisor holds `change.lock` (marked `FD_CLOEXEC` before `fork`/`exec` of the child) until `ssh` exits, even if the app quits and restarts mid-change.
 - `NoOverlappingAppUpdates` — both in-app updates (fd 0) and Terminal installs (fd 8) hold `change.lock` before installing, even when targeting different `INSTALL_DIR`s.
 - `NoChangeAndUpdateOverlap` — fleet changes, in-app updates, and Terminal installs all serialize on `change.lock`.
-- `NoOverlappingSameDirAppUpdates` — per-folder `.Runner Dashboard.app.install-lock` (fd 9) also serializes installs into the same folder across macOS user accounts.
+- `NoOverlappingSameDirAppUpdates` — per-folder `.Runner Dashboard.app.install-lock` (fd 9) serializes installs into the same folder within the model (and in `scripts/install-app.sh` also across macOS user accounts).
 - `NoOverlappingInAppUpdates` — `change.lock` + `lock.share()` on stdin prevents two in-app updates from overlapping across app copies, quits, restarts, and retries.
-- `NoStuckLocks`, `ChangeLockConsistent`, `TypeOK`, and `NoDeadlock`.
+- `NoStuckLocks`, `ChangeLockConsistent`, `TypeOK`, and `NoDeadlock` (safety only; detached deadline enforcement is covered by runtime tests in `crates/fleet/src/desired/process.rs`).
 
 ## Telling a real bug from a modeling error
 
@@ -101,4 +101,4 @@ When you intentionally change locking, process spawning, quit handling, or insta
 
 - **Bounds checked:** One macOS user account (`change.lock` under `~/Library/Application Support/dev.runnerdashboard.app/change.lock`), `Apps = {"app1", "app2"}` (2 app copies / restarts), `SshSlots = {"s1", "s2"}`, `UpdSlots = {"u1", "u2"}`, `TermSlots = {"t1", "t2"}`, `InstallDirs = {"d1", "d2"}`.
 - **Assumptions:** macOS/Unix `flock(2)` semantics (locks attach to open file descriptions, survive `fork`/`exec` on inherited fds without `O_CLOEXEC`, release when the last fd closes); `change.lock` and `.install-lock` files are never unlinked; `open "$DEST_DIR/$APP"` launches via LaunchServices without inheriting installer fds; `git fetch` in `$cache_dir/source` does not touch `$DEST_DIR` or a Terminal checkout.
-- **Not covered:** A second macOS user account running `scripts/install-app.sh` into shared `/Applications` while another account holds its own `change.lock` (only `.Runner Dashboard.app.install-lock` is shared across accounts); Windows `File::try_lock` / `windows-logon` locking; remote worker-side locking across two different operator machines; network/filesystem corruption (NFS/SMB `flock` quirks); or the internals of `Ops::apply_host` / `recheck` review validation.
+- **Not covered:** Temporal liveness / deadline enforcement of detached supervisors (covered instead by runtime tests `locked_supervisor_enforces_deadline_and_frees_lock_after_parent_exits` and `locked_subprocess_descendant_cannot_retain_lock_after_direct_child_exits` in `crates/fleet/src/desired/process.rs`); a second macOS user account running `scripts/install-app.sh` into shared `/Applications` while another account holds its own `change.lock` (only `.Runner Dashboard.app.install-lock` is shared across accounts); Windows `File::try_lock` / `windows-logon` locking; remote worker-side locking across two different operator machines; network/filesystem corruption (NFS/SMB `flock` quirks); or the internals of `Ops::apply_host` / `recheck` review validation.
