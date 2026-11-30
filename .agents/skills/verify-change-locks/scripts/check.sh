@@ -7,10 +7,12 @@
 #   sh .agents/skills/verify-change-locks/scripts/check.sh [InvariantName ...]
 #
 # Env overrides:
-#   TLA2TOOLS_JAR  Path to tla2tools.jar (defaults to pinned 1.7.4)
+#   TLA2TOOLS_JAR  Path to tla2tools.jar (relative or absolute; defaults to pinned 1.7.4)
 #   JAVA_HOME      Java installation directory
+#   TMPDIR         Scratch directory for TLC state files (use an external scratch volume if configured)
 set -eu
 
+ORIG_PWD="$(pwd)"
 SKILL_DIR="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 MODEL_DIR="$SKILL_DIR/model"
 TLA_VERSION="1.7.4"
@@ -39,8 +41,15 @@ find_java() {
 }
 
 find_tla_jar() {
-  if [ -n "${TLA2TOOLS_JAR:-}" ] && [ -f "$TLA2TOOLS_JAR" ]; then
-    printf '%s\n' "$TLA2TOOLS_JAR"
+  if [ -n "${TLA2TOOLS_JAR:-}" ]; then
+    if [ ! -f "$TLA2TOOLS_JAR" ]; then
+      echo "error: TLA2TOOLS_JAR not found: $TLA2TOOLS_JAR" >&2
+      return 1
+    fi
+    case "$TLA2TOOLS_JAR" in
+      /*) printf '%s\n' "$TLA2TOOLS_JAR" ;;
+      *) printf '%s/%s\n' "$ORIG_PWD" "$TLA2TOOLS_JAR" ;;
+    esac
     return 0
   fi
   for candidate in \
@@ -97,8 +106,13 @@ run_check() {
   else
     failures=$((failures + 1))
     steps="$(grep -cE '^State [0-9]+:' "$out" || true)"
-    printf '  FAIL  %-34s (%s-state counterexample)\n' "$label" "$steps"
-    awk '/^State [0-9]+:/ { print "        " $0 }' "$out"
+    if [ "$steps" -gt 0 ]; then
+      printf '  FAIL  %-34s (%s-state counterexample)\n' "$label" "$steps"
+      awk '/^State [0-9]+:/ { print "        " $0 }' "$out"
+    else
+      printf '  FAIL  %-34s (TLC/Java error, no counterexample trace)\n' "$label"
+      sed 's/^/        /' "$out"
+    fi
   fi
 }
 

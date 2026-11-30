@@ -7,12 +7,12 @@ description: Formally verify that no two fleet changes or app updates overlap on
 
 Checks the TLA+ model of Runner Dashboard's `change.lock` and per-folder `.Runner Dashboard.app.install-lock` serialization protocol using TLC (`tla2tools 1.7.4`).
 
-- **Property:** No two fleet changes, no two app updates, and no fleet change and app update may run at the same time on the same machine — even when Runner Dashboard quits, restarts, runs multiple copies, or retries after a failure — and neither lock may remain stuck after all holders exit.
+- **Property:** For a given macOS user account on one machine, no two fleet changes, no two app updates, and no fleet change and app update may run at the same time — even when Runner Dashboard quits, restarts, runs multiple copies, or retries after a failure — and neither lock may remain stuck after all holders exit (detached fleet-change supervisors enforce their own deadline).
 - **Harm prevented:** Overlapping SSH fleet mutations corrupting a runner host, an installer quitting the app or swapping `/Applications/Runner Dashboard.app` out from under a running change or a second installer, or a stale lock permanently blocking changes and updates.
 
 ## Coverage record
 
-**Synced commit:** `f4b31da80ea5c19a60c3d0b980aa03c2d6f5309f`
+**Synced commit:** `3a0754976b1babbb1e2ac215ba8ec25b952f0e2c`
 
 Check whether your change touches any of these files or symbols:
 
@@ -20,7 +20,7 @@ Check whether your change touches any of these files or symbols:
 | --- | --- | --- |
 | `crates/fleet/src/engine_desired.rs` | `ChangeLock`, `ChangeLock::path`, `ChangeLock::share`, `Engine::desired_execute`, `Engine::hold_changes_for_update`, `Engine::take_change_lock`, `Engine::take_review`, `Engine::spawn_change` | Acquiring `change.lock` (`flock` non-blocking) and cloning a shared handle before `take_review`, holding across `recheck().await` and `spawn_change`'s `run_blocking`, passing the shared lock to boundaries, dropping `lock` before updating `store.operation`, and releasing on error. |
 | `crates/fleet/src/desired/mod.rs` | `real_boundaries_with_lock` | Wiring `LockedSubprocessRunner` into mutating fleet-change boundaries while read-only paths use `SubprocessRunner`. |
-| `crates/fleet/src/desired/process.rs` | `LockedSubprocessRunner::run`, `run_subprocess` | Running fleet-change commands under a `/bin/sh` supervisor in `process_group(0)` with `change.lock` duplicated to an fd >= 3 (`FD_CLOEXEC` cleared), so `change.lock` stays held even if the app quits and `ssh` calls `closefrom(3)`. |
+| `crates/fleet/src/desired/process.rs` | `LockedSubprocessRunner::run`, `LOCK_SUPERVISOR_PERL`, `run_subprocess` | Running fleet-change commands under a Perl supervisor in `process_group(0)` with `change.lock` duplicated to an fd >= 3 (`FD_CLOEXEC` cleared), reporting `exec` failures over an `O_CLOEXEC` pipe, and enforcing the command deadline internally (`kill("KILL", -$$)`) so `change.lock` stays held across app quits and `ssh`'s `closefrom(3)` without stranding past timeout. |
 | `src-tauri/src/commands.rs` | `desired_execute`, `install_app_update` | Entry points acquiring `change.lock` via `Engine::desired_execute` and `Engine::hold_changes_for_update`. |
 | `src-tauri/src/app_update.rs` | `install` | Sharing `change.lock` via `.stdin(lock.share()?)`, passing `CHANGE_LOCK`, setting `process_group(0)`, and awaiting `.status().await`. |
 | `src-tauri/src/app_update.sh` | Entire script | Fetching `main` into `$SOURCE`, then `exec sh scripts/install-app.sh` (keeping stdin fd 0 = `change.lock`). |
@@ -30,7 +30,7 @@ Check whether your change touches any of these files or symbols:
 Check whether covered code drifted since the synced commit (including uncommitted edits):
 
 ```sh
-git diff --stat f4b31da80ea5c19a60c3d0b980aa03c2d6f5309f -- \
+git diff --stat 3a0754976b1babbb1e2ac215ba8ec25b952f0e2c -- \
   crates/fleet/src/engine_desired.rs \
   crates/fleet/src/desired/mod.rs \
   crates/fleet/src/desired/process.rs \
@@ -45,7 +45,7 @@ If that diff contains changes beyond what `.agents/skills/verify-change-locks/mo
 
 ## Run the check
 
-One command runs TLC (`tla2tools 1.7.4`) on deadlock freedom and every invariant individually:
+One command runs TLC (`tla2tools 1.7.4`) on deadlock freedom and every invariant individually. Set `TMPDIR` to a scratch directory on a mounted volume if your machine keeps agent scratch off the internal disk (`check.sh` passes `TMPDIR` straight to `mktemp -d`):
 
 ```sh
 sh .agents/skills/verify-change-locks/scripts/check.sh
@@ -84,7 +84,7 @@ When an invariant fails after your code change:
 
 1. Read the shortest trace with `/statechart`.
 2. Walk each step of the trace against the real code lines listed in the coverage record above.
-3. **Replay the trace against the real code** (a unit/integration test or a local `/tmp` harness — never against a real remote host or `/Applications`, per `AGENTS.md`).
+3. **Replay the trace against the real code** (a unit/integration test or a scratch harness under `$TMPDIR` — never against a real remote host or `/Applications`, per `AGENTS.md`).
    - If every step in the trace is possible in the real code, **it is a real bug**. Report it or fix the product code; never weaken an invariant to make a bug pass.
    - If a step in the trace is impossible in the real code (for example, the code gained a new guard or lock handoff that `ChangeLocks.tla` does not model yet), **it is a modeling error**. Update `ChangeLocks.tla` to faithfully reflect that guard and re-run.
 
@@ -99,6 +99,6 @@ When you intentionally change locking, process spawning, quit handling, or insta
 
 ## Bounds and what is not covered
 
-- **Bounds checked:** `Apps = {"app1", "app2"}` (2 app copies / restarts), `SshSlots = {"s1", "s2"}`, `UpdSlots = {"u1", "u2"}`, `TermSlots = {"t1", "t2"}`, `InstallDirs = {"d1", "d2"}`.
+- **Bounds checked:** One macOS user account (`change.lock` under `~/Library/Application Support/dev.runnerdashboard.app/change.lock`), `Apps = {"app1", "app2"}` (2 app copies / restarts), `SshSlots = {"s1", "s2"}`, `UpdSlots = {"u1", "u2"}`, `TermSlots = {"t1", "t2"}`, `InstallDirs = {"d1", "d2"}`.
 - **Assumptions:** macOS/Unix `flock(2)` semantics (locks attach to open file descriptions, survive `fork`/`exec` on inherited fds without `O_CLOEXEC`, release when the last fd closes); `change.lock` and `.install-lock` files are never unlinked; `open "$DEST_DIR/$APP"` launches via LaunchServices without inheriting installer fds; `git fetch` in `$cache_dir/source` does not touch `$DEST_DIR` or a Terminal checkout.
-- **Not covered:** Windows `File::try_lock` / `windows-logon` locking, remote worker-side locking across two different operator machines, network/filesystem corruption (NFS/SMB `flock` quirks), or the internals of `Ops::apply_host` / `recheck` review validation.
+- **Not covered:** A second macOS user account running `scripts/install-app.sh` into shared `/Applications` while another account holds its own `change.lock` (only `.Runner Dashboard.app.install-lock` is shared across accounts); Windows `File::try_lock` / `windows-logon` locking; remote worker-side locking across two different operator machines; network/filesystem corruption (NFS/SMB `flock` quirks); or the internals of `Ops::apply_host` / `recheck` review validation.

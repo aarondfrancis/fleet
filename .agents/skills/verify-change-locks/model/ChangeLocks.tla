@@ -1,5 +1,7 @@
 ---- MODULE ChangeLocks ----
-\* Formal model of fleet-change and app-update serialization on one macOS machine.
+\* Formal model of fleet-change and app-update serialization for one macOS user account
+\* on one machine (all copies of Runner Dashboard and direct Terminal installs share that
+\* account's `change.lock`, while per-DEST_DIR `.install-lock` also coordinates across accounts).
 \*
 \* Covered code:
 \*   - crates/fleet/src/engine_desired.rs:
@@ -8,8 +10,10 @@
 \*   - crates/fleet/src/desired/mod.rs:
 \*       real_boundaries_with_lock
 \*   - crates/fleet/src/desired/process.rs:
-\*       LockedSubprocessRunner::run (`/bin/sh` supervisor in process_group(0) keeps
-\*       inherited change.lock fd >= 3 open even if app quits and ssh calls closefrom(3))
+\*       LockedSubprocessRunner::run (Perl supervisor in process_group(0) keeps inherited
+\*       change.lock fd >= 3 open even if app quits and ssh calls closefrom(3), reports
+\*       exec failures over an O_CLOEXEC pipe, and enforces the command deadline internally
+\*       via `kill("KILL", -$$)` so a detached command cannot strand change.lock)
 \*   - src-tauri/src/commands.rs:
 \*       commands::desired_execute, commands::install_app_update
 \*   - src-tauri/src/app_update.rs:
@@ -129,8 +133,8 @@ AppQuit(a) ==
     /\ updParent' = [u \in UpdSlots |-> IF updParent[u] = a THEN "detached" ELSE updParent[u]]
     /\ UNCHANGED <<sshState, updState, updDir, termState, termDir, installLockHolders>>
 
-\* A detached LockedSubprocessRunner `/bin/sh` supervisor + ssh finishes after its app quit:
-\* `/bin/sh` exits and the kernel releases <<"ssh", s>> from changeLockHolders.
+\* A detached LockedSubprocessRunner Perl supervisor finishes (either ssh exits normally or
+\* the supervisor's own monotonic deadline kills the process group) and releases <<"ssh", s>>.
 DetachedSshFinishes(s) ==
     /\ sshState[s] = "running"
     /\ sshParent[s] = "detached"
