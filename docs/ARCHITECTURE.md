@@ -1,7 +1,10 @@
 # Runner Dashboard architecture
 
 A macOS app with a local Rust core, a React UI, and read-only monitoring over Tailscale and SSH.
-Nothing is installed on the machines. A bounded local journal keeps observed events.
+Monitoring uses existing machine tools. Reviewed desired-state operations can install runners.
+A bounded local journal keeps observed events.
+
+The ownership map, decisions and pending policy questions are in the [architecture audit](REFACTOR.md).
 
 ## Code layout
 

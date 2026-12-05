@@ -183,6 +183,25 @@ Both batches passed independent review, workspace format, Clippy, Rust tests, ty
     normalizes its source path using Vite's module-ID convention, including the source
     directory separator. The common verification command passed.
 
+19. The macOS installer passes one absolute Cargo target directory to Tauri and reads the
+    app bundle reported by the successful Tauri build, including target-qualified layouts.
+    Skip-build mode accepts a sole prebuilt bundle or an explicit selection.
+    Recovery of an interrupted installation still runs first. A fake build with both a stale
+    checkout-local bundle and a fresh external bundle verified the installed version and the
+    missing-bundle failure path. Independent review ran the real Tauri CLI on a disposable
+    native fixture and confirmed that version 2 was installed with a valid stale version 1
+    present. The full macOS verification command passed.
+
+## Verification coverage
+
+| Contract | Evidence |
+| --- | --- |
+| Module direction | A source scan of explicit crate paths and grouped imports across the 22 production root modules of `fleet` found an acyclic graph after excluding test modules. Cargo builds both workspace crates. The Vite build rejects reachable application import cycles. |
+| Serialized views and APIs | Workspace exports match the 64 checked-in bindings. The fixed-time demo test compares the complete browser fixture to Rust output. Router tests resolve every OpenAPI route and model reference and exercise conditional responses. |
+| Machine operations and monitoring | Fake GitHub, SSH and native adapters exercise single-use review, transport and inventory rechecks, replacement health, failed reads and notification persistence. The POSIX worker retry and macOS bundle swap ran in disposable directories. Windows payload framing ran on macOS. Native Windows installation and Tauri multiwindow delivery received source review. |
+| CLI compatibility | Both implementations produced matching JSON and exit codes for inventory, status, plan and doctor using the same offline fixture. The executable ran from a nondefault Cargo target directory. |
+| Configuration and credentials | Old settings fixtures, failed writes and notification invalidation tests cover persisted preferences. Fake account and HTTP tests exercise rollback, caller cancellation, token refresh, conditional requests, backoff and stale poll rejection. |
+
 ## Work pool
 
 | Status | Finding | Next evidence or decision |
