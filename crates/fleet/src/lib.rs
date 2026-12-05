@@ -27,6 +27,8 @@ pub mod machine;
 pub mod machine_diagnostics;
 pub mod model;
 pub mod monitoring;
+mod revision;
+pub use revision::view_revision;
 pub mod runner_version;
 pub mod sync;
 pub mod tailscale;

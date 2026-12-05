@@ -1,6 +1,5 @@
 //! Request snapshots, provenance, conditional reads and consistent API errors.
 
-use std::hash::{Hash, Hasher};
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -16,6 +15,7 @@ use serde_json::{Value, json};
 use super::checks::CheckStore;
 use crate::engine::Engine;
 use crate::model::FleetView;
+use crate::revision::{fingerprint, view_revision};
 
 #[derive(Clone)]
 pub(super) struct ApiState {
@@ -36,16 +36,10 @@ impl Snapshot {
             .await
             .map_err(|e| ApiError::internal(format!("Couldn't read the fleet: {e}")))?;
         Ok(Self {
-            revision: super::revision(&view).map_err(|e| ApiError::internal(e.to_string()))?,
+            revision: view_revision(&view).map_err(|e| ApiError::internal(e.to_string()))?,
             view: Arc::new(view),
         })
     }
-}
-
-pub(super) fn fingerprint(value: &Value) -> String {
-    let mut hash = std::collections::hash_map::DefaultHasher::new();
-    value.to_string().hash(&mut hash);
-    format!("{:016x}", hash.finish())
 }
 
 #[derive(Debug, Clone, Copy, Serialize, schemars::JsonSchema)]

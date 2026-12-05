@@ -1,7 +1,6 @@
 //! Local history and notification preferences, independent of remote operations.
 
 use super::{Engine, EngineError};
-use crate::local_api::MAX_PAGE_SIZE;
 use crate::model::{DataSource, FleetView};
 use crate::monitoring::FleetMachineEvent;
 use crate::sync::MutexExt;
@@ -51,7 +50,7 @@ impl Engine {
     ) -> Vec<FleetMachineEvent> {
         self.monitoring
             .locked()
-            .event_page(machine_key, before, limit.min(MAX_PAGE_SIZE + 1), Utc::now())
+            .event_page(machine_key, before, limit, Utc::now())
     }
 
     /// Pause desktop notifications for a machine for an hour; history continues.

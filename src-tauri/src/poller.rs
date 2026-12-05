@@ -54,7 +54,7 @@ impl LastPush {
     /// before the last push's (a tick's view can be overtaken by a poll's), and for `IfChanged`
     /// only when its content differs.
     fn accept(&mut self, derivation: u64, view: &FleetView, when: Push) -> bool {
-        let revision = fleet::local_api::revision(view).ok();
+        let revision = fleet::view_revision(view).ok();
         let unchanged = when == Push::IfChanged && revision.is_some() && revision == self.revision;
         if derivation < self.derivation || unchanged {
             return false;

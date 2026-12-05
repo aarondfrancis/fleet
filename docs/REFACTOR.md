@@ -30,10 +30,16 @@ desired-state library directly and projects its results into the original Runner
 
 Both batches passed independent review, workspace format, Clippy, Rust tests, typecheck and Vitest.
 
+3. Move the fleet revision into core and re-export the previous HTTP entry point.
+   HTTP representation ETags and desktop revisions still use the same fingerprint function.
+   HTTP validates page size before requesting a journal page with one lookahead row. Removing
+   the redundant inner clamp breaks the engine → HTTP → engine dependency. The desktop
+   history command retains its fixed page size. Independent review, formatting, Clippy and
+   workspace tests passed.
+
 ## Work pool
 
-- Trace the desktop poller's dependency on the HTTP revision helper and the engine's dependency
-  on the HTTP page limit. Preserve the public revision function, ETag semantics and lookahead.
+- Consolidate read-only traversal of both machine groups. Preserve the separate group semantics in navigation and response filters.
 - Check UI dependency cycles and repeated domain decisions in detail panes and settings.
 - Audit remaining configuration, credentials, retries, logging, storage, module dependencies
   and build contracts against their callers before choosing further changes.
