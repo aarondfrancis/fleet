@@ -1,0 +1,34 @@
+# Architecture audit
+
+The dependency direction is React screens → typed IPC → desktop commands → fleet engine.
+The HTTP router and desktop pollers are separate clients of the engine. The CLI drives the
+desired-state library directly and projects its results into the original Runner Fleet JSON.
+[Architecture](ARCHITECTURE.md) describes the polling, monitoring and mutation contracts.
+
+| Boundary | State and responsibilities | Evidence for changes |
+| --- | --- | --- |
+| React | Zustand owns navigation. React Query caches fleet and configuration responses. Detail panes and settings render those responses. The preview shifts a fixed Rust fixture to the browser clock. | Navigation, subscription, status, overview and IPC tests |
+| Desktop | Tauri owns window, tray and notification delivery, Keychain access, poll scheduling and local HTTP listener discovery. The poller orders emissions by derivation and compares view revisions. | Poller and notification tests, generated IPC bindings |
+| Engine | Owns configuration, last successful observations and errors, GitHub clients, desired-operation gates and monitoring store. Derivation joins snapshots into the view. | Engine, machine poll and derivation tests |
+| Desired state | Inventory, status and plan are the authority for changes. Review tokens bind an expiring plan to a target. Execution rechecks it and the operations layer checks remote preconditions. | Desired-engine integration tests and fake GitHub, SSH and service tests |
+| Sources | GitHub owns pagination, backoff and conditional responses. Tailscale and SSH collect machine facts. Platform scripts obtain native measurements and manage services. | GitHub reliability and machine collector tests |
+| Monitoring | The journal owns event IDs, alert baselines, retry deadlines and notification acknowledgement. The issues module combines alerts and observations for all consumers. | Journal persistence, issue derivation and HTTP tests |
+| HTTP | Each request captures a snapshot. The router owns filters, pagination, response ETags, read-only checks, loopback restrictions and its published schema. | In-process router and loopback integration tests |
+| Build | Cargo owns Rust dependencies and ts-rs generates view bindings. pnpm owns the frontend toolchain. Solo runs the repository verification commands. | Workspace format, Clippy, Rust tests, TypeScript and Vitest |
+
+## Decisions and progress
+
+1. Keep local API listener status in the desktop crate, which controls the listener's lifecycle.
+   Derive its TypeScript representation there using ts-rs. Moving the type to the core would
+   make the core responsible for desktop discovery-file state. The settings query and browser
+   fallback now consume the generated type. The workspace binding command includes both crates.
+
+## Work pool
+
+- Consolidate demo view construction across desktop and fixture generation. Check the tracked
+  fixture against the complete fixed-time Rust output.
+- Trace the desktop poller's dependency on the HTTP revision helper and the engine's dependency
+  on the HTTP page limit. Preserve the public revision function, ETag semantics and lookahead.
+- Check UI dependency cycles and repeated domain decisions in detail panes and settings.
+- Audit remaining configuration, credentials, retries, logging, storage, module dependencies
+  and build contracts against their callers before choosing further changes.

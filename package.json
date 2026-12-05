@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "bindings": "cargo test -p fleet --lib export_bindings",
+    "bindings": "cargo test --workspace --lib export_bindings",
     "tauri": "tauri"
   },
   "dependencies": {

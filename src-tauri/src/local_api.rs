@@ -10,7 +10,8 @@ use serde::Serialize;
 
 pub const PORT_ENV: &str = "RUNNER_DASHBOARD_API_PORT";
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, ts_rs::TS)]
+#[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalApiStatus {
     pub enabled: bool,

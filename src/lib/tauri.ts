@@ -4,6 +4,7 @@
  * Outside Tauri (plain `pnpm dev` in a browser) everything is served from the
  * demo fixture so layouts can be iterated on; the view is marked `demo`.
  */
+import type { LocalApiStatus } from "../bindings/LocalApiStatus";
 import type { AppConfig } from "../bindings/AppConfig";
 import type { FleetView } from "../bindings/FleetView";
 import type { FleetMachineEvent } from "../bindings/FleetMachineEvent";
@@ -81,14 +82,6 @@ export const commands = {
       : Promise.resolve({ enabled: false, url: null, error: "Only in the desktop app", discoveryFile: null }),
   setLocalApi: (on: boolean) => updateConfig("set_local_api", { on }),
 };
-
-/** Mirrors `LocalApiStatus` in src-tauri/src/local_api.rs, which has no generated binding. */
-export interface LocalApiStatus {
-  enabled: boolean;
-  url: string | null;
-  error: string | null;
-  discoveryFile: string | null;
-}
 
 export async function onFleetUpdated(handler: (view: FleetView) => void): Promise<() => void> {
   if (!isTauri) return () => {};
