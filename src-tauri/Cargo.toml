@@ -3,6 +3,7 @@ name = "runner-dashboard"
 description = "Runner Dashboard: GitHub self-hosted runner monitor for macOS"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 [lib]

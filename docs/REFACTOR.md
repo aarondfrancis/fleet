@@ -126,6 +126,11 @@ Both batches passed independent review, workspace format, Clippy, Rust tests, ty
     frontend regressions passed alongside full verification. Independent review traced native
     multiwindow delivery in source.
 
+11. Both package manifests inherit the workspace Rust version. Cargo metadata previously
+    reported no minimum for either crate. Both now report 1.93. The complete verification
+    command passed on macOS under Rust 1.93.0, including 330 Rust tests and 51 frontend tests.
+    Independent review checked metadata and the isolated build.
+
 ## Work pool
 
 | Status | Finding | Next evidence or decision |

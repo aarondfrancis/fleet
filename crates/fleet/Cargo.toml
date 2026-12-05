@@ -3,6 +3,7 @@ name = "fleet"
 description = "Runner Dashboard core: GitHub, Tailscale and SSH data collection, the derived fleet view, and desired-state runner management"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
