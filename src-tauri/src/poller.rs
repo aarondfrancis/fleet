@@ -213,19 +213,11 @@ async fn wait_for_next_poll(period: Duration, refresh: &mut watch::Receiver<u64>
 mod tests {
     use super::*;
     use chrono::TimeDelta;
-    use fleet::model::DataSource;
-
-    fn view() -> FleetView {
-        let now = Utc::now();
-        let (config, obs) = fleet::demo::dataset(now);
-        let plan = fleet::demo_desired::plan_inputs(now);
-        fleet::derive::derive(&config, &obs, &plan, now, DataSource::Demo)
-    }
 
     #[test]
     fn ticks_push_changed_views_only() {
         let mut last = LastPush::default();
-        let first = view();
+        let first = fleet::demo::view(Utc::now());
         assert!(last.accept(0, &first, Push::IfChanged));
         let mut same = first.clone();
         same.generated_at += TimeDelta::seconds(5);
@@ -239,7 +231,7 @@ mod tests {
     #[test]
     fn a_view_derived_before_the_last_push_is_dropped() {
         let mut last = LastPush::default();
-        let first = view();
+        let first = fleet::demo::view(Utc::now());
         let mut newer = first.clone();
         newer.machines.pop().expect("demo machines");
         assert!(last.accept(2, &newer, Push::Always));
@@ -250,7 +242,7 @@ mod tests {
     #[test]
     fn a_backward_clock_step_does_not_freeze_pushes() {
         let mut last = LastPush::default();
-        let first = view();
+        let first = fleet::demo::view(Utc::now());
         assert!(last.accept(0, &first, Push::Always));
         let mut after_step = first.clone();
         after_step.generated_at -= TimeDelta::hours(2);

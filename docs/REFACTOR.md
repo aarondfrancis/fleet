@@ -23,10 +23,15 @@ desired-state library directly and projects its results into the original Runner
    make the core responsible for desktop discovery-file state. The settings query and browser
    fallback now consume the generated type. The workspace binding command includes both crates.
 
+2. Build complete fictional views in `demo::view(now)`. The desktop, poller tests and browser
+   fixture generator use it. Tests that vary the observations or exercise live journal behavior
+   still construct their own inputs. The workspace suite compares the full fixed-time fixture
+   to the Rust view. The original generator output was byte-identical to the checked-in file.
+
+Both batches passed independent review, workspace format, Clippy, Rust tests, typecheck and Vitest.
+
 ## Work pool
 
-- Consolidate demo view construction across desktop and fixture generation. Check the tracked
-  fixture against the complete fixed-time Rust output.
 - Trace the desktop poller's dependency on the HTTP revision helper and the engine's dependency
   on the HTTP page limit. Preserve the public revision function, ETag semantics and lookahead.
 - Check UI dependency cycles and repeated domain decisions in detail panes and settings.

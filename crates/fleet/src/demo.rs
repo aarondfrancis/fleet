@@ -11,6 +11,18 @@ use crate::model::*;
 
 const ORG: &str = "acme-demo";
 
+/// Build the desktop and browser demo from the same observations and desired state.
+pub fn view(now: DateTime<Utc>) -> FleetView {
+    let (config, observations) = dataset(now);
+    crate::derive::derive(
+        &config,
+        &observations,
+        &crate::demo_desired::plan_inputs(now),
+        now,
+        DataSource::Demo,
+    )
+}
+
 pub fn dataset(now: DateTime<Utc>) -> (AppConfig, Observations) {
     let ago = |s: i64| now - Duration::seconds(s);
     let added = now - Duration::days(12);
@@ -390,5 +402,22 @@ fn report(
         .into_iter()
         .map(|(k, v)| (k.into(), v.into()))
         .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn browser_fixture_matches_the_desktop_demo() {
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../../../src/fixtures/demo-fleet.json")).unwrap();
+        let at = serde_json::from_value(fixture["generatedAt"].clone()).unwrap();
+        assert_eq!(
+            serde_json::to_value(view(at)).unwrap(),
+            fixture,
+            "Regenerate src/fixtures/demo-fleet.json with the demo_json example."
+        );
     }
 }

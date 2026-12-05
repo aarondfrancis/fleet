@@ -6,18 +6,9 @@
 #![expect(clippy::unwrap_used, reason = "fixture generator: any failure should stop it loudly")]
 
 use chrono::{TimeZone, Utc};
-use fleet::derive::derive;
-use fleet::model::DataSource;
 
 fn main() {
     let now = Utc.with_ymd_and_hms(2026, 10, 3, 12, 0, 0).unwrap();
-    let (config, obs) = fleet::demo::dataset(now);
-    let view = derive(
-        &config,
-        &obs,
-        &fleet::demo_desired::plan_inputs(now),
-        now,
-        DataSource::Demo,
-    );
+    let view = fleet::demo::view(now);
     println!("{}", serde_json::to_string_pretty(&view).unwrap());
 }

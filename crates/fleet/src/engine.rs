@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use chrono::Utc;
 
-use crate::derive::{derive, derive_without_issues};
+use crate::derive::derive_without_issues;
 use crate::github::{GithubClient, GithubError};
 use crate::model::*;
 use crate::sync::{MutexExt, RwLockExt};
@@ -122,14 +122,7 @@ impl Engine {
         let now = Utc::now();
         let config = self.config();
         if config.demo_mode {
-            let (demo_config, demo_obs) = demo::dataset(now);
-            return derive(
-                &demo_config,
-                &demo_obs,
-                &crate::demo_desired::plan_inputs(now),
-                now,
-                DataSource::Demo,
-            );
+            return demo::view(now);
         }
         let plan = self.plan_inputs();
         let mut view = derive_without_issues(&config, &self.obs.read_locked(), &plan, now, DataSource::Live);
