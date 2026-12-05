@@ -17,6 +17,10 @@ fi
 pnpm typecheck
 pnpm test
 pnpm exec vite build --outDir "$scratch/preview"
+case "$(uname -s)" in
+  Darwin|Linux) bash scripts/worker-install.test.sh ;;
+  MINGW*|MSYS*|CYGWIN*) powershell.exe -NoProfile -File scripts/worker-install.test.ps1 ;;
+esac
 if [ "$(uname -s)" = Darwin ]; then
   sh scripts/install-app.test.sh
 fi

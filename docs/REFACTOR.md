@@ -149,6 +149,14 @@ Both batches passed independent review, workspace format, Clippy, Rust tests, ty
     verification command passed on Rust 1.93. Engine extensions share one state owner and
     desired operations call pure planning rules and injected I/O in one direction.
 
+15. A failed fresh runner install can be retried at the same inventory path. Systemd checks
+    sudo before download. Both workers claim the exact target through service setup and clean
+    up their own partial extraction when registration has not created `.runner`. Pre-existing
+    nonempty directories still require inspection. The POSIX regression uses fake commands
+    and independently passed on macOS. The Windows regression is wired into Windows verification
+    and was reviewed in source. A hard kill can leave files for manual inspection, including
+    a POSIX claim directory. Recovery never automatically deletes an earlier attempt.
+
 ## Work pool
 
 | Status | Finding | Next evidence or decision |

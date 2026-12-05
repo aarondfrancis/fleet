@@ -48,86 +48,126 @@ if (-not $root.StartsWith($allowedRoot + [IO.Path]::DirectorySeparatorChar, [Str
     throw "Refusing root outside C:\gh-runners: $root"
 }
 
-$runnerFile = Join-Path $root ".runner"
-if (Test-Path -LiteralPath $runnerFile) {
-    $configured = Get-Content -LiteralPath $runnerFile -Raw | ConvertFrom-Json
-    if ($configured.agentName -ne $env:RF_NAME) {
-        throw "Configured runner at exact path is '$($configured.agentName)', expected '$env:RF_NAME'"
+function Assert-RunnerPath {
+    for ($dir = [IO.DirectoryInfo]$root; $dir -and $dir.FullName -ne $dir.Root.FullName; $dir = $dir.Parent) {
+        if ($dir.Exists -and ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Refusing install through a reparse point: $($dir.FullName)"
+        }
     }
+}
+
+function Install-Runner {
+    $runnerFile = Join-Path $root ".runner"
+    if (Test-Path -LiteralPath $runnerFile) {
+        $configured = Get-Content -LiteralPath $runnerFile -Raw | ConvertFrom-Json
+        if ($configured.agentName -ne $env:RF_NAME) {
+            throw "Configured runner at exact path is '$($configured.agentName)', expected '$env:RF_NAME'"
+        }
+        if ($logonMode) {
+            $existing = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+            if (-not $existing) { throw "Runner is configured but logon task $taskName does not exist" }
+            # Reconcile the task definition; keep its enabled/disabled gate as it was.
+            $wasDisabled = $existing.State -eq "Disabled"
+            Register-RunnerLogonTask $root
+            if ($wasDisabled) { Disable-ScheduledTask -TaskName $taskName | Out-Null }
+            Write-Output "Runner $env:RF_NAME already configured; reconciled logon task $taskName"
+            return
+        }
+        $service = Find-RunnerService $root
+        if (-not $service) { throw "Runner is configured but no exact-path Windows service exists" }
+        Start-Service -Name $service.Name
+        Write-Output "Runner $env:RF_NAME already configured; ensured service is started"
+        return
+    }
+
+    if ((Test-Path -LiteralPath $root) -and (Get-ChildItem -LiteralPath $root -Force | Select-Object -First 1)) {
+        throw "Refusing non-empty unconfigured directory: $root"
+    }
+
+    $arguments = @(
+        "--unattended",
+        "--url", $env:RF_ORG_URL,
+        "--token", $env:RF_TOKEN,
+        "--name", $env:RF_NAME,
+        "--runnergroup", $env:RF_RUNNER_GROUP,
+        "--labels", $env:RF_LABELS
+    )
+    if (-not $logonMode) { $arguments += "--runasservice" }
+    if ($env:RF_SERVICE_ACCOUNT -and -not $logonMode) {
+        if (-not $env:RF_SERVICE_PASSWORD) {
+            throw "The service account password is required for service_account"
+        }
+        $arguments += @(
+            "--windowslogonaccount", $env:RF_SERVICE_ACCOUNT,
+            "--windowslogonpassword", $env:RF_SERVICE_PASSWORD
+        )
+    }
+
+    $archive = Join-Path ([IO.Path]::GetTempPath()) ("runner-fleet-" + [guid]::NewGuid() + ".zip")
+    $marker = Join-Path $root (".fleet-install-" + [guid]::NewGuid())
+    try {
+        Write-Output "Downloading $env:RF_ASSET_NAME"
+        Invoke-WebRequest -Uri $env:RF_ASSET_URL -OutFile $archive
+        if ($env:RF_CHECKSUM) {
+            $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $env:RF_CHECKSUM.ToLowerInvariant()) {
+                throw "SHA-256 mismatch for $env:RF_ASSET_NAME"
+            }
+            Write-Output "Verified GitHub SHA-256 digest"
+        } else {
+            Write-Warning "GitHub release metadata did not publish an asset digest"
+        }
+        Assert-RunnerPath
+        New-Item -ItemType Directory -Force -Path $root | Out-Null
+        if (Get-ChildItem -LiteralPath $root -Force | Select-Object -First 1) {
+            throw "Refusing non-empty unconfigured directory: $root"
+        }
+        New-Item -ItemType File -Path $marker | Out-Null
+        Expand-Archive -LiteralPath $archive -DestinationPath $root
+        Push-Location -LiteralPath $root
+        try {
+            & .\config.cmd @arguments
+            if ($LASTEXITCODE -ne 0) { throw "config.cmd failed with exit code $LASTEXITCODE" }
+        } finally {
+            Pop-Location
+        }
+    } finally {
+        Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+        Assert-RunnerPath
+        if (Test-Path -LiteralPath $marker) {
+            if (Test-Path -LiteralPath $runnerFile) {
+                Remove-Item -LiteralPath $marker
+            } else {
+                Remove-Item -LiteralPath $root -Recurse -Force
+            }
+        }
+    }
+
+    $env:RF_TOKEN = $null
+    $env:RF_SERVICE_PASSWORD = $null
     if ($logonMode) {
-        $existing = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
-        if (-not $existing) { throw "Runner is configured but logon task $taskName does not exist" }
-        # Reconcile the task definition; keep its enabled/disabled gate as it was.
-        $wasDisabled = $existing.State -eq "Disabled"
+        & icacls.exe $root /grant "${logonUser}:(OI)(CI)M" /T /C /Q | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "could not grant $logonUser access to $root" }
         Register-RunnerLogonTask $root
-        if ($wasDisabled) { Disable-ScheduledTask -TaskName $taskName | Out-Null }
-        Write-Output "Runner $env:RF_NAME already configured; reconciled logon task $taskName"
-        exit 0
+        # Held disabled until the controller verifies trusted-group membership and labels.
+        Disable-ScheduledTask -TaskName $taskName | Out-Null
+        Set-Content -LiteralPath (Join-Path $root ".fleet-task") -Value $taskName -NoNewline
+        Write-Output "Installed $env:RF_NAME at $root; logon task $taskName for $logonUser is disabled until trusted-group assignment"
+        return
     }
     $service = Find-RunnerService $root
-    if (-not $service) { throw "Runner is configured but no exact-path Windows service exists" }
-    Start-Service -Name $service.Name
-    Write-Output "Runner $env:RF_NAME already configured; ensured service is started"
-    exit 0
+    if (-not $service) { throw "Runner configured but exact-path Windows service was not found" }
+    if ($service.State -ne "Stopped") { Stop-Service -Name $service.Name }
+    Write-Output "Installed $env:RF_NAME at $root; service is stopped until trusted-group assignment"
 }
 
-if ((Test-Path -LiteralPath $root) -and (Get-ChildItem -LiteralPath $root -Force | Select-Object -First 1)) {
-    throw "Refusing non-empty unconfigured directory: $root"
-}
-
-New-Item -ItemType Directory -Force -Path $root | Out-Null
-$archive = Join-Path ([IO.Path]::GetTempPath()) ("runner-fleet-" + [guid]::NewGuid() + ".zip")
+Assert-RunnerPath
+[IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($root)) | Out-Null
+$claimPath = Join-Path ([IO.Path]::GetDirectoryName($root)) (".fleet-installing-" + [IO.Path]::GetFileName($root))
+$claim = [IO.FileStream]::new($claimPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write,
+    [IO.FileShare]::None, 4096, [IO.FileOptions]::DeleteOnClose)
 try {
-    Write-Output "Downloading $env:RF_ASSET_NAME"
-    Invoke-WebRequest -Uri $env:RF_ASSET_URL -OutFile $archive
-    if ($env:RF_CHECKSUM) {
-        $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($actual -ne $env:RF_CHECKSUM.ToLowerInvariant()) {
-            throw "SHA-256 mismatch for $env:RF_ASSET_NAME"
-        }
-        Write-Output "Verified GitHub SHA-256 digest"
-    } else {
-        Write-Warning "GitHub release metadata did not publish an asset digest"
-    }
-    Expand-Archive -LiteralPath $archive -DestinationPath $root
+    Install-Runner
 } finally {
-    Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+    $claim.Dispose()
 }
-
-Set-Location -LiteralPath $root
-$arguments = @(
-    "--unattended",
-    "--url", $env:RF_ORG_URL,
-    "--token", $env:RF_TOKEN,
-    "--name", $env:RF_NAME,
-    "--runnergroup", $env:RF_RUNNER_GROUP,
-    "--labels", $env:RF_LABELS
-)
-if (-not $logonMode) { $arguments += "--runasservice" }
-if ($env:RF_SERVICE_ACCOUNT -and -not $logonMode) {
-    if (-not $env:RF_SERVICE_PASSWORD) {
-        throw "The service account password is required for service_account"
-    }
-    $arguments += @(
-        "--windowslogonaccount", $env:RF_SERVICE_ACCOUNT,
-        "--windowslogonpassword", $env:RF_SERVICE_PASSWORD
-    )
-}
-& .\config.cmd @arguments
-if ($LASTEXITCODE -ne 0) { throw "config.cmd failed with exit code $LASTEXITCODE" }
-$env:RF_TOKEN = $null
-$env:RF_SERVICE_PASSWORD = $null
-if ($logonMode) {
-    & icacls.exe $root /grant "${logonUser}:(OI)(CI)M" /T /C /Q | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "could not grant $logonUser access to $root" }
-    Register-RunnerLogonTask $root
-    # Held disabled until the controller verifies trusted-group membership and labels.
-    Disable-ScheduledTask -TaskName $taskName | Out-Null
-    Set-Content -LiteralPath (Join-Path $root ".fleet-task") -Value $taskName -NoNewline
-    Write-Output "Installed $env:RF_NAME at $root; logon task $taskName for $logonUser is disabled until trusted-group assignment"
-    exit 0
-}
-$service = Find-RunnerService $root
-if (-not $service) { throw "Runner configured but exact-path Windows service was not found" }
-if ($service.State -ne "Stopped") { Stop-Service -Name $service.Name }
-Write-Output "Installed $env:RF_NAME at $root; service is stopped until trusted-group assignment"
