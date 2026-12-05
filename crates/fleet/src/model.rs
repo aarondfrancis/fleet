@@ -14,30 +14,22 @@ use ts_rs::TS;
 // Persisted settings. No secrets: tokens live in the macOS Keychain.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS, schemars::JsonSchema)]
 #[ts(export)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct AppConfig {
-    #[serde(default)]
     pub orgs: Vec<OrgConfig>,
-    #[serde(default)]
     pub ignored_peers: Vec<IgnoredPeer>,
     /// Personal labels, keyed by inventory host or Tailscale node identity.
-    #[serde(default)]
     pub machine_preferences: BTreeMap<String, MachinePreferences>,
     /// Send new alert and recovery notifications through the desktop OS.
-    #[serde(default)]
     pub desktop_notifications: bool,
-    #[serde(default)]
     pub demo_mode: bool,
     /// Serve the read-only local API on 127.0.0.1 (applies at next launch).
-    #[serde(default = "default_true")]
     pub local_api: bool,
     /// The desired-state inventory (`fleet.toml`). Defaults to this
     /// repository's `inventory/fleet.toml`.
-    #[serde(default)]
     pub inventory_path: Option<String>,
 }
 
-/// Matches the serde defaults, so a missing settings file and an empty one mean the same.
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
@@ -64,10 +56,6 @@ pub struct MachinePreferences {
 /// A count for a view field. Saturates rather than wrapping (it never gets close).
 pub(crate) fn count_u32(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
-}
-
-fn default_true() -> bool {
-    true
 }
 
 /// A machine's key for an inventory host: `inv:<host id>`.
@@ -559,4 +547,26 @@ pub struct TailnetStatusView {
     pub tailnet_name: Option<String>,
     pub as_of: Option<DateTime<Utc>>,
     pub error: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn older_settings_inherit_current_defaults_and_preserve_explicit_choices() {
+        let empty: AppConfig = serde_json::from_str("{}").unwrap();
+        assert_eq!(empty, AppConfig::default());
+        assert!(empty.local_api, "the local API defaults on for existing installations");
+        let old: AppConfig = serde_json::from_str(r#"{"demoMode":true,"localApi":false}"#).unwrap();
+        assert_eq!(
+            old,
+            AppConfig {
+                demo_mode: true,
+                local_api: false,
+                ..AppConfig::default()
+            }
+        );
+        assert!(serde_json::from_str::<AppConfig>(r#"{"localApi":null}"#).is_err());
+    }
 }

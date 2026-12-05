@@ -48,10 +48,14 @@ Both batches passed independent review, workspace format, Clippy, Rust tests, ty
    review and `sh scripts/install-app.test.sh` verified recovery, contention and replacement
    using temporary bundles. Code signing and app shutdown were simulated.
 
+6. Deserialize partial settings using `AppConfig::default`, which startup also uses for a
+   missing file. Compatibility tests cover the historical local API default, explicit false,
+   other missing fields and invalid null. Workspace tests, Clippy and independent review passed.
+   The generated frontend type stayed byte-identical.
+
 ## Work pool
 
 - Address partial GitHub organization mutations across config, Keychain and client cache.
-- Use the same settings defaults for startup and deserializing older configurations.
 - Check UI dependency cycles and repeated domain decisions in detail panes and settings.
 - Audit remaining configuration, credentials, retries, logging, storage, module dependencies
   and build contracts against their callers before choosing further changes.
