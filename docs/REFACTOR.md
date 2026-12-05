@@ -53,6 +53,12 @@ Both batches passed independent review, workspace format, Clippy, Rust tests, ty
    other missing fields and invalid null. Workspace tests, Clippy and independent review passed.
    The generated frontend type stayed byte-identical.
 
+7. Solo and local checkouts now run `sh scripts/verify.sh`. It runs the complete workspace
+   suite with bindings exported to a temporary directory, compares every file against the
+   checked-in frontend types, then runs frontend and installer tests. Independent review
+   exercised both a matching export and a deliberately stale binding. The full command passed
+   with 64 generated types.
+
 ## Work pool
 
 - Address partial GitHub organization mutations across config, Keychain and client cache.

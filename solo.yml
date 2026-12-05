@@ -14,7 +14,7 @@ processes:
     command: scripts/fleet-parity.sh
     auto_start: false
   Tests:
-    command: cargo fmt --all --check && cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings && pnpm typecheck && pnpm test
+    command: sh scripts/verify.sh
     auto_start: false
   Browser preview:
     command: pnpm dev
