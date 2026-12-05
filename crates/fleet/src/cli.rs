@@ -1,9 +1,24 @@
 //! Running local command-line tools (`gh`, `tailscale`) with a time limit.
 
+use std::path::PathBuf;
 use std::process::Output;
 use std::time::Duration;
 
 use tokio::process::Command;
+
+/// Tailscale binary used by both discovery and SSH, including the macOS application bundle.
+pub fn tailscale_path() -> PathBuf {
+    [
+        // Standalone and App Store builds both ship the CLI inside the app bundle.
+        "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
+        "/usr/local/bin/tailscale",
+        "/opt/homebrew/bin/tailscale",
+    ]
+    .iter()
+    .map(PathBuf::from)
+    .find(|p| p.is_file())
+    .unwrap_or_else(|| PathBuf::from("tailscale"))
+}
 
 /// How long a local CLI may take before the app gives up on it.
 pub(crate) const CLI_TIMEOUT: Duration = Duration::from_secs(15);
@@ -16,11 +31,14 @@ pub(crate) enum CliError {
     TimedOut(Duration),
 }
 
+/// Background subprocesses may invoke the macOS Tailscale bundle directly or via SSH ProxyCommand.
+pub(crate) fn configure_background(command: &mut Command) {
+    command.env("TAILSCALE_BE_CLI", "1").kill_on_drop(true);
+}
+
 /// Run `command` to completion, killing it if it takes longer than `limit`.
 pub(crate) async fn output(mut command: Command, limit: Duration) -> Result<Output, CliError> {
-    // The macOS Tailscale bundle otherwise selects GUI mode when launched without a terminal.
-    command.env("TAILSCALE_BE_CLI", "1");
-    command.kill_on_drop(true);
+    configure_background(&mut command);
     tokio::time::timeout(limit, command.output())
         .await
         .map_err(|_| CliError::TimedOut(limit))?

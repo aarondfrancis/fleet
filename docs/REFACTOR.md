@@ -131,6 +131,12 @@ Both batches passed independent review, workspace format, Clippy, Rust tests, ty
     command passed on macOS under Rust 1.93.0, including 330 Rust tests and 51 frontend tests.
     Independent review checked metadata and the isolated build.
 
+12. Desired-state SSH and tailnet discovery use the same local executable lookup and
+    background-process settings. The public `tailscale::cli_path` name still resolves to the
+    same implementation. The dependency on discovery from the desired-state adapter is gone.
+    Independent review and Rust 1.93 verification covered fake subprocesses and Windows payload
+    framing. Native Windows execution was reviewed in source.
+
 ## Work pool
 
 | Status | Finding | Next evidence or decision |

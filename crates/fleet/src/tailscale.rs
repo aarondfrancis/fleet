@@ -2,7 +2,6 @@
 //! LocalAPI is an internal detail, the CLI JSON is the supported surface).
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -11,18 +10,7 @@ use tokio::process::Command;
 use crate::cli::{self, CLI_TIMEOUT, CliError};
 use crate::model::{TailnetPeer, TailnetSnapshot};
 
-pub fn cli_path() -> PathBuf {
-    [
-        // Standalone and App Store builds both ship the CLI inside the app bundle.
-        "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
-        "/usr/local/bin/tailscale",
-        "/opt/homebrew/bin/tailscale",
-    ]
-    .iter()
-    .map(PathBuf::from)
-    .find(|p| p.is_file())
-    .unwrap_or_else(|| PathBuf::from("tailscale"))
-}
+pub use crate::cli::tailscale_path as cli_path;
 
 pub async fn status() -> Result<TailnetSnapshot, String> {
     let mut command = Command::new(cli_path());

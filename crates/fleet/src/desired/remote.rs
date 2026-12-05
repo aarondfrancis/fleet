@@ -140,7 +140,7 @@ impl Programs {
     pub fn installed() -> Self {
         Self {
             ssh: SSH_PROGRAM.into(),
-            tailscale: crate::tailscale::cli_path().display().to_string(),
+            tailscale: crate::cli::tailscale_path().display().to_string(),
         }
     }
 }
