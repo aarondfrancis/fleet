@@ -11,7 +11,6 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
@@ -111,13 +110,17 @@ pub enum GithubError {
 pub struct GithubClient {
     http: reqwest::Client,
     api_base: String,
-    token: Mutex<String>,
-    /// Token re-reads requested, and the latest request a stored token satisfies.
-    token_requested: AtomicU64,
-    token_read: AtomicU64,
+    token: Mutex<TokenState>,
     cache: Mutex<EtagCache>,
     rate: Mutex<Option<RateLimit>>,
     paused_until: Mutex<Option<DateTime<Utc>>>,
+}
+
+// The value and the refresh it satisfies must be published together.
+struct TokenState {
+    value: String,
+    requested: u64,
+    applied: u64,
 }
 
 /// The token is never shown.
@@ -137,9 +140,11 @@ impl GithubClient {
                 .build()
                 .expect("http client"),
             api_base: api_base.trim_end_matches('/').to_string(),
-            token: Mutex::new(token.to_string()),
-            token_requested: AtomicU64::new(0),
-            token_read: AtomicU64::new(0),
+            token: Mutex::new(TokenState {
+                value: token.to_owned(),
+                requested: 0,
+                applied: 0,
+            }),
             cache: Mutex::new(EtagCache::default()),
             rate: Mutex::new(None),
             paused_until: Mutex::new(None),
@@ -148,20 +153,24 @@ impl GithubClient {
 
     /// Ask the owner to read the token again before the next poll; the ETag cache is kept.
     pub fn expire_token(&self) {
-        self.token_requested.fetch_add(1, Ordering::SeqCst);
+        self.token.locked().requested += 1;
     }
 
     /// The pending token re-read request, to pass to [`Self::set_token`] once the token is read.
     pub fn token_request(&self) -> Option<u64> {
-        let requested = self.token_requested.load(Ordering::SeqCst);
-        (requested > self.token_read.load(Ordering::SeqCst)).then_some(requested)
+        let token = self.token.locked();
+        (token.requested > token.applied).then_some(token.requested)
     }
 
     /// Swap in a token read for `request`, keeping the ETag cache and any rate-limit pause.
-    /// A request made while it was being read stays pending.
+    /// An issued request is published once. Later requests stay pending, and a late completion
+    /// for an already satisfied request leaves the credential in place.
     pub fn set_token(&self, token: &str, request: u64) {
-        *self.token.locked() = token.to_string();
-        self.token_read.fetch_max(request, Ordering::SeqCst);
+        let mut current = self.token.locked();
+        if request > current.applied {
+            token.clone_into(&mut current.value);
+            current.applied = request;
+        }
     }
 
     /// Extend the pause to `until`, or the shortest pause, within [`MIN_PAUSE`]..[`MAX_PAUSE`]
@@ -188,7 +197,7 @@ impl GithubClient {
             return Err(error);
         }
         let url = format!("{}{}", self.api_base, path_and_query);
-        let token = self.token.locked().clone();
+        let token = self.token.locked().value.clone();
         let cached = self.cache.locked().get(&url);
         let mut req = self
             .http
@@ -584,9 +593,33 @@ mod tests {
     use axum::{Json, Router};
     use serde_json::json;
     use std::sync::Arc;
-    use std::sync::atomic::AtomicUsize;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use crate::test_server::serve;
+
+    #[tokio::test]
+    async fn late_credential_read_cannot_replace_a_newer_refresh() {
+        let router = Router::new().route(
+            "/orgs/{org}/actions/runners",
+            get(|headers: AxHeaders| async move {
+                if headers["authorization"] == "Bearer newest" {
+                    (AxStatus::OK, Json(json!({"total_count": 0, "runners": []})))
+                } else {
+                    (AxStatus::UNAUTHORIZED, Json(json!({})))
+                }
+            }),
+        );
+        let client = GithubClient::new(&serve(router).await, "initial");
+        client.expire_token();
+        let earlier = client.token_request().unwrap();
+        client.expire_token();
+        let newer = client.token_request().unwrap();
+        client.set_token("newest", newer);
+        client.set_token("outdated", earlier);
+        client.set_token("late duplicate", newer);
+        assert_eq!(client.token_request(), None);
+        assert!(client.org_runners("acme").await.unwrap().is_empty());
+    }
 
     fn runner(id: u64, name: &str, busy: bool) -> Value {
         json!({"id": id, "name": name, "os": "macOS", "status": "online", "busy": busy,

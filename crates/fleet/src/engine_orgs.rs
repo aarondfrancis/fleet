@@ -59,29 +59,30 @@ impl Engine {
     async fn github_client(&self, org: &OrgConfig) -> Result<Arc<GithubClient>, GithubAuthError> {
         let key = org.login.to_lowercase();
         let cached = self.github.locked().get(&key).cloned();
-        if let Some(client) = &cached
-            && client.token_request().is_none()
-        {
-            return Ok(client.clone());
+        if let Some(client) = cached {
+            if let Some(request) = client.token_request() {
+                let token = self.org_token(org).await?;
+                client.set_token(&token, request);
+            }
+            return Ok(client);
         }
-        let request = cached.as_ref().and_then(|c| c.token_request());
-        let token = match org.auth {
+        let token = self.org_token(org).await?;
+        let client = Arc::new(GithubClient::new(&org.api_base, &token));
+        self.github.locked().insert(key, client.clone());
+        Ok(client)
+    }
+
+    async fn org_token(&self, org: &OrgConfig) -> Result<String, GithubAuthError> {
+        Ok(match org.auth {
             OrgAuth::Token => {
-                let account = key.clone();
+                let account = org.login.to_lowercase();
                 self.secrets_call(move |secrets| secrets.get(&account))
                     .await
                     .map_err(GithubAuthError::Secret)?
                     .ok_or(GithubAuthError::MissingToken)?
             }
             OrgAuth::GhCli => gh::token(&gh::host_for_api_base(&org.api_base)).await?,
-        };
-        if let Some(client) = cached {
-            client.set_token(&token, request.unwrap_or_default());
-            return Ok(client);
-        }
-        let client = Arc::new(GithubClient::new(&org.api_base, &token));
-        self.github.locked().insert(key, client.clone());
-        Ok(client)
+        })
     }
 
     /// GitHub errors, reworded for how this org signs in.

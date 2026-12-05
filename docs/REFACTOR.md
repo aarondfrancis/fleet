@@ -114,9 +114,18 @@ Both batches passed independent review, workspace format, Clippy, Rust tests, ty
    two-module cycle failed with the import path. Independent review also verified that
    dependency-library cycles and type-only imports are outside this rule.
 
+9. Publish a refreshed GitHub bearer token together with the refresh generation it satisfies
+   under one mutex. An expired credential can be read concurrently by the job and runner polls.
+   Independent review reproduced a duplicate completion overwriting the accepted credential.
+   The HTTP regression now exercises older and duplicate completions. Existing tests cover
+   retaining the ETag cache across refresh. The complete verification command passed.
+
 ## Work pool
 
-- Address partial GitHub organization mutations across config, Keychain and client cache.
-- Resolve the mismatch between label-name heuristics in the UI and GitHub label provenance used by desired state.
-- Audit remaining configuration, credentials, retries, logging, storage, module dependencies
-  and build contracts against their callers before choosing further changes.
+| Status | Finding | Next evidence or decision |
+| --- | --- | --- |
+| Pending product decision | Removing an organization and switching to CLI auth save config before attempting Keychain deletion. A failed delete is logged, while Settings promises deletion. | Decide whether deletion failure should keep the original settings and allow retry, or commit the change and expose a cleanup warning with retry. |
+| Open | Concurrent organization additions can both pass duplicate validation. A failed settings save can also leave a token or cached client ahead of the persisted configuration. | Exercise concurrent same-login adds and failed settings writes with the fake store. Coordinate publication, rollback and retry across the three owners. |
+| Open | The UI guesses custom labels from names. GitHub supplies label provenance to the desired-state client, while the monitoring projection currently drops it. | Trace the live, checked-snapshot and legacy response paths. Preserve the existing all-labels field, CLI JSON and case-insensitive queue matching. |
+| Open | The menu's demo switch updates the fleet view, while the frontend sends the settings invalidation only after a frontend command. | Verify settings-window behavior for both entry points before moving notification ownership. |
+| Open | Remaining crate-internal dependency cycles need classification against concrete callers. | Distinguish data-type references from operational dependencies and record which can be removed without changing public types. |
