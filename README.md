@@ -148,9 +148,9 @@ None of them start automatically.
   preview**.
 - **Install app to /Applications** runs `scripts/install-app.sh`. It builds the app and quits a
   running copy. The new copy is staged beside `/Applications/Runner Dashboard.app`, then
-  swapped in with two renames. It installs the bundle reported by Tauri, including when Cargo
-  uses a custom target directory. With `SKIP_BUILD=1`, it installs the sole prebuilt bundle
-  in that directory. If several exist, select one with `INSTALL_BUNDLE` or `CARGO_BUILD_TARGET`.
+  swapped in with two renames. It uses Cargo's target directory. For a target-qualified build, set
+  `CARGO_BUILD_TARGET` to the target triple or `INSTALL_BUNDLE` to the exact app path.
+  `SKIP_BUILD=1` installs the prebuilt bundle at that path.
 - **Fleet parity** is the read-only comparison with Runner Fleet; see
   [docs/FLEET.md](docs/FLEET.md#parity-with-runner-fleet).
 - **Tests** runs the verify loop from [AGENTS.md](AGENTS.md).

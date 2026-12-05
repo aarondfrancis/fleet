@@ -183,14 +183,10 @@ Both batches passed independent review, workspace format, Clippy, Rust tests, ty
     normalizes its source path using Vite's module-ID convention, including the source
     directory separator. The common verification command passed.
 
-19. The macOS installer passes one absolute Cargo target directory to Tauri and reads the
-    app bundle reported by the successful Tauri build, including target-qualified layouts.
-    Skip-build mode accepts a sole prebuilt bundle or an explicit selection.
-    Recovery of an interrupted installation still runs first. A fake build with both a stale
-    checkout-local bundle and a fresh external bundle verified the installed version and the
-    missing-bundle failure path. Independent review ran the real Tauri CLI on a disposable
-    native fixture and confirmed that version 2 was installed with a valid stale version 1
-    present. The full macOS verification command passed.
+19. The macOS installer resolves the Cargo target directory and constructs the native
+    release bundle path. `CARGO_BUILD_TARGET` selects a target-qualified build and
+    `INSTALL_BUNDLE` supplies an exact path. Per the final scope decision, tests cover
+    those inputs, missing bundles and recovery using disposable macOS bundles.
 
 ## Verification coverage
 

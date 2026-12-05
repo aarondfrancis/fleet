@@ -51,11 +51,9 @@ set -eu
 if [ "$1" = install ]; then exit 0; fi
 [ "$1" = tauri ] && [ "$2" = build ]
 case "$CARGO_TARGET_DIR" in /*) ;; *) exit 1 ;; esac
-bundle="$CARGO_TARGET_DIR/${MOCK_TARGET:+$MOCK_TARGET/}release/bundle/macos/Runner Dashboard.app"
+bundle="$CARGO_TARGET_DIR/${CARGO_BUILD_TARGET:+$CARGO_BUILD_TARGET/}release/bundle/macos/Runner Dashboard.app"
 mkdir -p "$bundle/Contents"
-printf '    Finished 1 bundle at:\n        %s (83 KiB)\n' "$bundle"
-touch "$bundle/fresh"
-if [ -n "${MOCK_TARGET:-}" ]; then touch "$bundle/qualified"; fi
+printf '%s\n' "${CARGO_BUILD_TARGET:-native}" > "$bundle/fresh"
 /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 2' "$bundle/Contents/Info.plist" >/dev/null
 MOCK
 chmod +x "$root/bin/pnpm"
@@ -80,15 +78,7 @@ chmod +x "$root/bin/cargo"
 sh "$installer"
 test -f "$INSTALL_DIR/$app/fresh"
 
-# Both bundles exist in this target tree. A configured target was used by Tauri.
-MOCK_TARGET=aarch64-apple-darwin CARGO_TARGET_DIR="custom build" SKIP_BUILD=0 sh "$installer"
-qualified="$root/custom build/aarch64-apple-darwin/release/bundle/macos/$app"
-ln -s aarch64-apple-darwin "$root/custom build/current"
-test -f "$qualified/qualified"
-test -f "$INSTALL_DIR/$app/qualified"
-CARGO_TARGET_DIR="custom build" CARGO_BUILD_TARGET=aarch64-apple-darwin sh "$installer"
-test -f "$INSTALL_DIR/$app/qualified"
-if CARGO_TARGET_DIR="custom build" sh "$installer"; then exit 1; fi
-test -f "$INSTALL_DIR/$app/qualified"
-CARGO_TARGET_DIR="custom build" INSTALL_BUNDLE="$root/custom build/release/bundle/macos/$app" sh "$installer"
-test ! -f "$INSTALL_DIR/$app/qualified"
+CARGO_BUILD_TARGET=aarch64-apple-darwin CARGO_TARGET_DIR="custom build" SKIP_BUILD=0 sh "$installer"
+test "$(cat "$INSTALL_DIR/$app/fresh")" = aarch64-apple-darwin
+INSTALL_BUNDLE="$built" sh "$installer"
+test -f "$INSTALL_DIR/$app/replacement"
