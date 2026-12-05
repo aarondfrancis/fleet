@@ -3,10 +3,14 @@
 //! Observations are facts with timestamps. The view is a pure function of
 //! (config, observations, now) — see `derive.rs`.
 
+pub(crate) mod issue;
+pub(crate) mod monitoring;
+
 use std::collections::BTreeMap;
 
 use crate::machine::{DiskStats, MachineReport, OsFamily};
 use crate::runner_version::{RunnerRelease, RunnerUpdate};
+pub use crate::tailnet::{TailnetPeer, TailnetSnapshot};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -61,11 +65,6 @@ pub(crate) fn count_u32(n: usize) -> u32 {
 /// A machine's key for an inventory host: `inv:<host id>`.
 pub(crate) fn inventory_machine_key(host_id: &str) -> String {
     format!("inv:{host_id}")
-}
-
-/// A machine's key for a tailnet peer outside the inventory: `ts:<node id>`.
-pub(crate) fn tailnet_machine_key(node_id: &str) -> String {
-    format!("ts:{node_id}")
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS, schemars::JsonSchema)]
@@ -140,59 +139,12 @@ pub struct Observations {
     pub tailscale_error: Option<Timed<String>>,
     /// Keyed by org login (lowercase).
     pub github: BTreeMap<String, OrgObservation>,
-    /// Keyed by [`inventory_machine_key`] or [`tailnet_machine_key`].
+    /// Keyed by `inv:<host id>` or `ts:<node id>`.
     pub machines: BTreeMap<String, MachineObservation>,
     /// Recent `actions/runner` releases.
     pub runner_releases: Option<Timed<Vec<RunnerRelease>>>,
     /// The last attempt to read them, successful or not.
     pub runner_releases_checked_at: Option<DateTime<Utc>>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct TailnetSnapshot {
-    pub self_node_id: Option<String>,
-    pub local_online: Option<bool>,
-    pub tailnet_name: Option<String>,
-    pub peers: Vec<TailnetPeer>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct TailnetPeer {
-    pub node_id: String,
-    pub hostname: String,
-    /// MagicDNS name without the trailing dot.
-    pub dns_name: Option<String>,
-    /// As reported by Tailscale: `macOS`, `linux`, `windows`, `iOS`, ...
-    pub os: String,
-    pub ips: Vec<String>,
-    pub online: bool,
-    pub last_seen: Option<DateTime<Utc>>,
-    pub tags: Vec<String>,
-    /// SSH host keys the node publishes to the tailnet (Tailscale SSH). Used to
-    /// identify peers with Tailscale SSH enabled.
-    pub ssh_host_keys: Vec<String>,
-    /// When the machine's key lapses and it must sign in again. Absent when key
-    /// expiry is disabled for it.
-    pub key_expiry: Option<DateTime<Utc>>,
-}
-
-impl TailnetPeer {
-    /// Desktop/server OSes that can host GitHub runners.
-    pub fn can_host_runners(&self) -> bool {
-        matches!(
-            self.os.to_ascii_lowercase().as_str(),
-            "macos" | "linux" | "windows" | "freebsd" | "openbsd"
-        )
-    }
-
-    pub fn address(&self) -> String {
-        self.dns_name
-            .clone()
-            .or_else(|| self.ips.first().cloned())
-            .unwrap_or_else(|| self.hostname.clone())
-    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -282,7 +234,7 @@ pub struct FleetView {
     pub source: DataSource,
     pub summary: FleetSummary,
     /// Shared attention findings; summary.attention is this collection’s length.
-    pub issues: Vec<crate::issues::FleetIssue>,
+    pub issues: Vec<issue::FleetIssue>,
     /// Runner machines: in the inventory or with runners.
     pub machines: Vec<MachineView>,
     /// Other tailnet machines that could host runners (none of the above).
@@ -295,7 +247,7 @@ pub struct FleetView {
     pub plan: crate::fleet_plan::FleetPlanStatus,
     pub orgs: Vec<OrgStatusView>,
     pub tailnet: TailnetStatusView,
-    pub monitoring: crate::monitoring::FleetMonitoring,
+    pub monitoring: monitoring::FleetMonitoring,
 }
 
 impl FleetView {
@@ -335,7 +287,7 @@ pub struct MachineView {
     pub connection: MachineConnection,
     pub health: Option<HealthView>,
     pub diagnostics: Option<crate::machine_diagnostics::MachineDiagnostics>,
-    pub monitoring: crate::monitoring::FleetMachineMonitoring,
+    pub monitoring: monitoring::FleetMachineMonitoring,
     pub runners: Vec<RunnerView>,
     pub warnings: Vec<String>,
     /// What the inventory declares for this machine, if it's a fleet host.

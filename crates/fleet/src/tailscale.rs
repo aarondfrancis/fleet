@@ -8,7 +8,7 @@ use serde::Deserialize;
 use tokio::process::Command;
 
 use crate::cli::{self, CLI_TIMEOUT, CliError};
-use crate::model::{TailnetPeer, TailnetSnapshot};
+use crate::tailnet::{TailnetPeer, TailnetSnapshot};
 
 pub use crate::cli::tailscale_path as cli_path;
 

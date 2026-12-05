@@ -6,7 +6,7 @@ use ts_rs::TS;
 
 use crate::desired::model::{Host, ServiceMode, is_active};
 use crate::machine::{LOW_DISK_FREE_PERCENT, MachineReport, OsFamily, free_percent, gib};
-use crate::model::TailnetPeer;
+use crate::tailnet::TailnetPeer;
 use DiagnosticGroup::{Network, Power, Runners, System};
 use DiagnosticStatus::{Info, Pass, Unknown, Warn};
 

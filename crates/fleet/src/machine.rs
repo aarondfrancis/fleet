@@ -15,7 +15,7 @@ use crate::desired::process::SubprocessRunner;
 use crate::desired::remote::{
     Connection, Programs, RemoteClient, RemoteError, parse_posix_probe, parse_windows_probe, probe_script,
 };
-use crate::model::{TailnetPeer, tailnet_machine_key};
+use crate::tailnet::{TailnetPeer, tailnet_machine_key};
 
 const POSIX_HEALTH: &str = include_str!("../scripts/machine-health.sh");
 const WINDOWS_HEALTH: &str = include_str!("../scripts/machine-health.ps1");

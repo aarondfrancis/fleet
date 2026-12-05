@@ -1,6 +1,6 @@
 use super::*;
 use crate::model::{DataSource, FleetView, MachineConnection};
-use chrono::{Duration, TimeZone};
+use chrono::{DateTime, Duration, TimeZone, Utc};
 
 fn now() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 10, 8, 12, 0, 0).unwrap()

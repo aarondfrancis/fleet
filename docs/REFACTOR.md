@@ -143,6 +143,12 @@ Both batches passed independent review, workspace format, Clippy, Rust tests, ty
     including stale data, case differences and repeated labels. The full Rust 1.93 verification
     command passed.
 
+14. Tailnet observations and the issue and monitoring records now live independently of their
+    evaluators. The aggregate view no longer imports the evaluators to name their output.
+    Independent review checked all eleven public Rust paths and generated artifacts. The full
+    verification command passed on Rust 1.93. Engine extensions share one state owner and
+    desired operations call pure planning rules and injected I/O in one direction.
+
 ## Work pool
 
 | Status | Finding | Next evidence or decision |
@@ -150,4 +156,4 @@ Both batches passed independent review, workspace format, Clippy, Rust tests, ty
 | Pending product decision | Removing an organization and switching to CLI auth save config before attempting Keychain deletion. A failed delete is logged, while Settings promises deletion. | Decide whether deletion failure should keep the original settings and allow retry, or commit the change and expose a cleanup warning with retry. |
 | Open | Concurrent organization additions can both pass duplicate validation. A failed settings save can also leave a token or cached client ahead of the persisted configuration. | Exercise concurrent same-login adds and failed settings writes with the fake store. Coordinate publication, rollback and retry across the three owners. |
 | Pending API decision | The live HTTP adapter and checked-snapshot fallback both discard label type before constructing the public runner view. Two different GitHub responses can therefore yield identical label lists. | Adding a field breaks external Rust struct literals for `GhRunner` and `GithubRunnerFacts`. Choose an opt-in richer projection or an explicitly versioned model change before changing label classification. The current projection preserves display behavior and the CLI, JSON and queue contracts. |
-| Open | Remaining crate-internal dependency cycles need classification against concrete callers. | Distinguish data-type references from operational dependencies and record which can be removed without changing public types. |
+| Open | Monitoring builds history and issues twice per live tick. | Derive the raw facts once and decorate them after journal persistence. |

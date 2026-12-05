@@ -16,6 +16,7 @@ use crate::fleet_plan::{
     DesiredRunnerRole, FleetPlanInputs, MachineDesired, RunnerDesired, host_identity_conflicts, peer_for_host,
 };
 use crate::model::*;
+use crate::tailnet::tailnet_machine_key;
 
 pub(super) struct Machines {
     /// In the inventory or with runners.

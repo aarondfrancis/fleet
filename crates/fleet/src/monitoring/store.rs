@@ -2,7 +2,8 @@
 
 use super::state::{MachineState, target};
 use super::{FleetEventKind, FleetMachineEvent, FleetMachineMonitoring};
-use crate::model::{DataSource, FleetView, MachineConnection, MachineView, tailnet_machine_key};
+use crate::model::{DataSource, FleetView, MachineConnection, MachineView};
+use crate::tailnet::tailnet_machine_key;
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};

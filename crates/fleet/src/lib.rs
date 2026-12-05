@@ -31,6 +31,7 @@ mod revision;
 pub use revision::view_revision;
 pub mod runner_version;
 pub mod sync;
+mod tailnet;
 pub mod tailscale;
 
 #[cfg(test)]
