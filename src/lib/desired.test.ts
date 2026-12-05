@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driftText, groupByStem, labelDiff, machineNeedsChanges, requestTargetsMachine, requestTargetsRunner, roleLabel, runnerActions } from "./desired";
+import { driftText, groupByStem, runnerLabelRows, machineNeedsChanges, requestTargetsMachine, requestTargetsRunner, roleLabel, runnerActions } from "./desired";
 import { previewFleet } from "./preview";
 
 const view = previewFleet();
@@ -69,9 +69,19 @@ describe("desired state on runners and machines", () => {
   });
 
   it("compares declared labels with GitHub's", () => {
-    const states = Object.fromEntries(labelDiff(runner("mini-02")).map((l) => [l.label, l.state]));
-    expect(states["macos-build"]).toBe("missing");
-    expect(states["self-hosted"]).toBeUndefined(); // GitHub's own label, not managed
+    const r = structuredClone(runner("mini-02"));
+    r.desired!.desiredLabels = ["declared", "shared"];
+    r.github!.labels = ["shared", "self-hosted", "extra"];
+    expect(runnerLabelRows(r)).toEqual([
+      { label: "declared", declared: true, github: false },
+      { label: "shared", declared: true, github: true },
+      { label: "extra", declared: false, github: true },
+    ]);
+    expect(runnerLabelRows({ ...r, github: null })).toEqual([
+      { label: "declared", declared: true, github: null },
+      { label: "shared", declared: true, github: null },
+    ]);
+    expect(runnerLabelRows({ ...r, desired: null }).map((row) => row.declared)).toEqual([null, null, null]);
   });
 });
 

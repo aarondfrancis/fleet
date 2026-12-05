@@ -87,17 +87,16 @@ export function isBuiltinLabel(label: string): boolean {
 }
 
 /** Declared labels against GitHub's, for a side-by-side view. */
-export function labelDiff(r: RunnerView): { label: string; state: "ok" | "missing" | "extra" }[] {
-  const desired = r.desired?.desiredLabels ?? [];
-  const actual = r.github?.labels ?? [];
-  const out: { label: string; state: "ok" | "missing" | "extra" }[] = desired.map((label) => ({
-    label,
-    state: actual.includes(label) ? "ok" : "missing",
-  }));
-  for (const label of actual) {
-    if (!desired.includes(label) && !isBuiltinLabel(label)) out.push({ label, state: "extra" });
+export function runnerLabelRows(r: RunnerView): { label: string; declared: boolean | null; github: boolean | null }[] {
+  const desired = r.desired?.desiredLabels;
+  const actual = r.github?.labels;
+  if (!desired) return (actual ?? []).map((label) => ({ label, declared: null, github: true }));
+
+  const rows = desired.map((label) => ({ label, declared: true, github: actual?.includes(label) ?? null }));
+  for (const label of actual ?? []) {
+    if (!desired.includes(label) && !isBuiltinLabel(label)) rows.push({ label, declared: false, github: true });
   }
-  return out;
+  return rows;
 }
 
 interface RowAction {

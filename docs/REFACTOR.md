@@ -137,11 +137,17 @@ Both batches passed independent review, workspace format, Clippy, Rust tests, ty
     Independent review and Rust 1.93 verification covered fake subprocesses and Windows payload
     framing. Native Windows execution was reviewed in source.
 
+13. The runner detail pane now renders declared and observed label presence from one row
+    projection. A missing source yields an unknown cell. A present source with an empty list
+    yields an absent label. Independent review compared the old and new output for 50 cases,
+    including stale data, case differences and repeated labels. The full Rust 1.93 verification
+    command passed.
+
 ## Work pool
 
 | Status | Finding | Next evidence or decision |
 | --- | --- | --- |
 | Pending product decision | Removing an organization and switching to CLI auth save config before attempting Keychain deletion. A failed delete is logged, while Settings promises deletion. | Decide whether deletion failure should keep the original settings and allow retry, or commit the change and expose a cleanup warning with retry. |
 | Open | Concurrent organization additions can both pass duplicate validation. A failed settings save can also leave a token or cached client ahead of the persisted configuration. | Exercise concurrent same-login adds and failed settings writes with the fake store. Coordinate publication, rollback and retry across the three owners. |
-| Open | The UI guesses custom labels from names. GitHub supplies label provenance to the desired-state client, while the monitoring projection currently drops it. | Trace the live, checked-snapshot and legacy response paths. Preserve the existing all-labels field, CLI JSON and case-insensitive queue matching. |
+| Pending API decision | The live HTTP adapter and checked-snapshot fallback both discard label type before constructing the public runner view. Two different GitHub responses can therefore yield identical label lists. | Adding a field breaks external Rust struct literals for `GhRunner` and `GithubRunnerFacts`. Choose an opt-in richer projection or an explicitly versioned model change before changing label classification. The current projection preserves display behavior and the CLI, JSON and queue contracts. |
 | Open | Remaining crate-internal dependency cycles need classification against concrete callers. | Distinguish data-type references from operational dependencies and record which can be removed without changing public types. |

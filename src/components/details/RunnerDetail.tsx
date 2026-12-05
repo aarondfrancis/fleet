@@ -4,7 +4,7 @@ import type { RunnerDesired } from "../../bindings/RunnerDesired";
 import type { Tri } from "../../bindings/Tri";
 import { useNow } from "../../hooks";
 import { timeAgo } from "../../lib/format";
-import { changes, driftText, hasLogs, labelDiff, operationRunning, requestTargetsRunner, roleLabel, runnerActions } from "../../lib/desired";
+import { changes, driftText, hasLogs, runnerLabelRows, operationRunning, requestTargetsRunner, roleLabel, runnerActions } from "../../lib/desired";
 import { findMachine } from "../../lib/fleet";
 import { busySince, runnerStatus } from "../../lib/status";
 import { isLive } from "../../lib/tauri";
@@ -30,7 +30,7 @@ export function RunnerDetail({ runner: r, view }: { runner: RunnerView; view: Fl
   const busy = operationRunning(view);
   const live = isLive(view);
   const actions = live ? runnerActions(r) : [];
-  const labels = r.desired ? labelDiff(r).map((l) => l.label) : gh?.labels ?? [];
+  const labels = runnerLabelRows(r);
 
   return (
     <div>
@@ -96,10 +96,10 @@ export function RunnerDetail({ runner: r, view }: { runner: RunnerView; view: Fl
 
       {labels.length > 0 && <Section title="Labels" action={<span className="text-[12px] text-ink-2">declared vs GitHub{gh?.stale ? " · last known" : ""}</span>}>
         <Card className="overflow-hidden">
-          <ul className="divide-y divide-line">{labels.map((label) => <li key={label} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 px-4 py-2 text-[13px]">
+          <ul className="divide-y divide-line">{labels.map(({ label, declared, github }) => <li key={label} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 px-4 py-2 text-[13px]">
             <span className="min-w-0"><Label>{label}</Label></span>
-            <Presence value={r.desired ? r.desired.desiredLabels.includes(label) : null} label="Declared" />
-            <Presence value={gh ? gh.labels.includes(label) : null} label="GitHub" stale={gh?.stale} />
+            <Presence value={declared} label="Declared" />
+            <Presence value={github} label="GitHub" stale={gh?.stale} />
           </li>)}</ul>
         </Card>
       </Section>}
