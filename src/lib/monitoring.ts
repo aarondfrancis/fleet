@@ -1,7 +1,7 @@
 import type { FleetEventKind } from "../bindings/FleetEventKind";
 import type { FleetMachineEvent } from "../bindings/FleetMachineEvent";
 import type { FleetView } from "../bindings/FleetView";
-import { allMachines } from "./nav";
+import { allMachines } from "./fleet";
 import type { Tone } from "./status";
 
 export const eventStyle: Record<FleetEventKind, { label: string; tone: Tone }> = {

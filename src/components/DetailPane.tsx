@@ -1,7 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import type { FleetView } from "../bindings/FleetView";
-import { findMachine, findRunner, selectionId, type Selection } from "../lib/nav";
+import { selectionId, type Selection } from "../lib/nav";
+import { findMachine, findRunner } from "../lib/fleet";
 import { commands, isLive, isTauri } from "../lib/tauri";
 import { useUi } from "../store";
 import { IgnoredDetail } from "./details/IgnoredDetail";

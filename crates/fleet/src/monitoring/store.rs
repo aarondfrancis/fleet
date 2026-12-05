@@ -92,16 +92,12 @@ impl MonitorStore {
         let mut changed = false;
         let pending_before = self.journal.pending_notifications.len();
         let eligible: BTreeSet<_> = view
-            .machines
-            .iter()
-            .chain(&view.other_machines)
+            .all_machines()
             .filter(|m| !matches!(m.connection, MachineConnection::Disabled))
             .flat_map(|m| [m.preferences_key(), m.id.clone()])
             .collect();
         let disabled: BTreeSet<_> = view
-            .machines
-            .iter()
-            .chain(&view.other_machines)
+            .all_machines()
             .filter(|m| matches!(m.connection, MachineConnection::Disabled))
             .flat_map(|m| [m.preferences_key(), m.id.clone()])
             .chain(view.ignored.iter().map(|p| tailnet_machine_key(&p.peer.node_id)))
@@ -117,7 +113,7 @@ impl MonitorStore {
             self.journal.notification_retry_at = None;
             changed = true;
         }
-        for machine in view.machines.iter().chain(&view.other_machines) {
+        for machine in view.all_machines() {
             if matches!(machine.connection, MachineConnection::Disabled) {
                 continue;
             }

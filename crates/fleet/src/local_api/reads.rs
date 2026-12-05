@@ -70,7 +70,7 @@ pub(super) async fn machines(
 ) -> Reply {
     let limit = queries::limit(q.limit, DEFAULT_PAGE_SIZE)?;
     let machines = match q.scope {
-        queries::MachineScope::All => s.view.machines.iter().chain(&s.view.other_machines).collect::<Vec<_>>(),
+        queries::MachineScope::All => s.view.all_machines().collect::<Vec<_>>(),
         queries::MachineScope::Fleet => s.view.machines.iter().collect(),
         queries::MachineScope::Discovered => s.view.other_machines.iter().collect(),
     };
@@ -180,7 +180,7 @@ pub(super) async fn desired(
         .as_ref()
         .map(|id| queries::resolve_machine(&s.view, id))
         .transpose()?;
-    let hosts: Vec<_> = s.view.machines.iter().chain(&s.view.other_machines)
+    let hosts: Vec<_> = s.view.all_machines()
         .filter(|m| selected.is_none_or(|s| s.id == m.id))
         .filter_map(|m| m.desired.as_ref().map(|d| json!({ "machineId": m.id, "machineKey": m.preferences_key(),
             "machineName": m.display_name, "desired": d,

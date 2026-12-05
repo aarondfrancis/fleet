@@ -9,7 +9,7 @@ import { formatBytes, formatClock, formatPercent, timeAgo } from "../../lib/form
 import { driftText, isBuiltinLabel } from "../../lib/desired";
 import { busySince, runnerAsOf, runnerStatus } from "../../lib/status";
 import { commands } from "../../lib/tauri";
-import { findMachine } from "../../lib/nav";
+import { findMachine } from "../../lib/fleet";
 import { useUi } from "../../store";
 import { Card, Elapsed, ErrorText, Meter, Stat, StatStrip, StatusDot, toneVar } from "../ui";
 import { Icon } from "../icons";

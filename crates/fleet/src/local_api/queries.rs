@@ -176,15 +176,15 @@ pub(super) fn page<T>(
 }
 
 pub(super) fn resolve_machine<'a>(view: &'a FleetView, id: &str) -> Result<&'a MachineView, ApiError> {
-    let machines = || view.machines.iter().chain(&view.other_machines);
-    if let Some(machine) = machines().find(|m| m.id == id) {
+    if let Some(machine) = view.all_machines().find(|m| m.id == id) {
         return Ok(machine);
     }
-    let aliases: Vec<_> = machines()
+    let aliases: Vec<_> = view
+        .all_machines()
         .filter(|m| m.preferences_key() == id || m.desired.as_ref().is_some_and(|d| d.host.id == id))
         .collect();
     let candidates = if aliases.is_empty() {
-        machines()
+        view.all_machines()
             .filter(|m| {
                 m.display_name.eq_ignore_ascii_case(id)
                     || m.host.eq_ignore_ascii_case(id)
@@ -216,9 +216,7 @@ pub(super) struct FlatRunner {
 }
 
 pub(super) fn flat_runners(view: &FleetView) -> Vec<FlatRunner> {
-    view.machines
-        .iter()
-        .chain(&view.other_machines)
+    view.all_machines()
         .flat_map(|m| {
             m.runners.iter().map(|r| FlatRunner {
                 machine_name: Some(m.display_name.clone()),

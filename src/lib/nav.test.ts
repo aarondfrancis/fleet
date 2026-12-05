@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { filterNavView, findRunner, flattenNav, moveSelection, reconcileSelection, selectionId } from "./nav";
+import { filterNavView, flattenNav, moveSelection, reconcileSelection, selectionId } from "./nav";
+import { findRunner } from "./fleet";
 import { previewFleet } from "./preview";
 
 const view = previewFleet();

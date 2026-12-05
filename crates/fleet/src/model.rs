@@ -310,6 +310,13 @@ pub struct FleetView {
     pub monitoring: crate::monitoring::FleetMonitoring,
 }
 
+impl FleetView {
+    /// Runner machines followed by other discovered machines, in display order.
+    pub(crate) fn all_machines(&self) -> impl Iterator<Item = &MachineView> {
+        self.machines.iter().chain(&self.other_machines)
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]

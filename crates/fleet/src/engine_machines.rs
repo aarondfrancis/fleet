@@ -32,9 +32,7 @@ impl Engine {
         }
         let view = self.view();
         let machine = view
-            .machines
-            .into_iter()
-            .chain(view.other_machines)
+            .all_machines()
             .find(|m| m.id == id)
             .ok_or_else(|| EngineError::NotFound("This machine is no longer listed. Refresh and try again.".into()))?;
         let key = machine.preferences_key();

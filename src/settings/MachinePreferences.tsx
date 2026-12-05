@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { FleetView } from "../bindings/FleetView";
 import type { MachineView } from "../bindings/MachineView";
 import { Button, Card, EmptyLine } from "../components/ui";
-import { allMachines } from "../lib/nav";
+import { allMachines } from "../lib/fleet";
 import { isLive } from "../lib/tauri";
 import { defaultMachineName, MachinePreferencesForm } from "../components/MachinePreferencesForm";
 import { CopyValue } from "../components/CopyValue";

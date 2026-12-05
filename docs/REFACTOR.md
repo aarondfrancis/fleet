@@ -37,9 +37,16 @@ Both batches passed independent review, workspace format, Clippy, Rust tests, ty
    history command retains its fixed page size. Independent review, formatting, Clippy and
    workspace tests passed.
 
+4. `FleetView::all_machines` owns borrowed, read-only traversal. Poll targets consume owned
+   machine fields, and journal attachment mutates disjoint view fields, so those callers retain
+   their native iterators. Frontend fleet selectors live independently of the sidebar. All five
+   verification commands and independent review passed. A static import scan of 47 production
+   UI modules before extraction found no runtime cycle.
+
 ## Work pool
 
-- Consolidate read-only traversal of both machine groups. Preserve the separate group semantics in navigation and response filters.
+- Address partial GitHub organization mutations across config, Keychain and client cache.
+- Recover interrupted app publication in the installer and exercise it with temporary bundles.
 - Check UI dependency cycles and repeated domain decisions in detail panes and settings.
 - Audit remaining configuration, credentials, retries, logging, storage, module dependencies
   and build contracts against their callers before choosing further changes.

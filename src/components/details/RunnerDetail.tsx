@@ -5,7 +5,7 @@ import type { Tri } from "../../bindings/Tri";
 import { useNow } from "../../hooks";
 import { timeAgo } from "../../lib/format";
 import { changes, driftText, hasLogs, labelDiff, operationRunning, requestTargetsRunner, roleLabel, runnerActions } from "../../lib/desired";
-import { findMachine } from "../../lib/nav";
+import { findMachine } from "../../lib/fleet";
 import { busySince, runnerStatus } from "../../lib/status";
 import { isLive } from "../../lib/tauri";
 import { useUi } from "../../store";

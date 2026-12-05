@@ -3,7 +3,7 @@ import type { FleetIssueCategory } from "../../bindings/FleetIssueCategory";
 import type { FleetView } from "../../bindings/FleetView";
 import { useNow } from "../../hooks";
 import { plural, timeAgo } from "../../lib/format";
-import { allMachines, allRunners } from "../../lib/nav";
+import { allMachines, allRunners } from "../../lib/fleet";
 import { activityCounts } from "../../lib/status";
 import { emitEvent, isLive } from "../../lib/tauri";
 import { useUi } from "../../store";
