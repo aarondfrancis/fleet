@@ -16,6 +16,56 @@ desired-state library directly and projects its results into the original Runner
 | HTTP | Each request captures a snapshot. The router owns filters, pagination, response ETags, read-only checks, loopback restrictions and its published schema. | In-process router and loopback integration tests |
 | Build | Cargo owns Rust dependencies and ts-rs generates view bindings. pnpm owns the frontend toolchain. Solo runs the repository verification commands. | Workspace format, Clippy, Rust tests, TypeScript and Vitest |
 
+## Dependency and ownership map
+
+```mermaid
+flowchart TD
+    Settings[Settings window] --> IPC[TypeScript IPC adapter]
+    Dashboard[Dashboard window] --> IPC
+    IPC --> Commands[Tauri commands]
+    Browser[Browser preview] --> Fixture[Generated demo fixture]
+    Fixture --> Demo[Demo observations and plan]
+    Commands --> Engine
+    Tray[Desktop poller and tray] --> Engine
+    HTTP[HTTP reads and check registry] --> Engine
+    CLI[Parity CLI] --> Desired[Desired state and operations]
+    Engine --> Desired
+    Engine --> Sources[GitHub HTTP, gh, Tailscale, machine SSH]
+    Engine --> State[Config, observations, desired store, monitoring journal]
+    Engine --> Derive[View derivation and attention findings]
+    Demo --> Derive
+    Derive --> View[FleetView]
+    View --> Binding[ts-rs and OpenAPI schemas]
+    Desired --> Adapters[GitHub CLI and native service scripts]
+```
+
+| Change | Implementation and callers |
+| --- | --- |
+| Desktop lifecycle | `src-tauri/src/lib.rs` registers IPC, windows and menu events. `tray` renders the summary, `poller` owns refresh generations and emission order, and `notifications` delivers the core journal's requests. |
+| Rendering and interaction | `App` reconciles navigation against the current view. `Sidebar`, `DetailPane`, their detail components and the settings panels consume it. `ui.tsx`, `Table.tsx`, icons and CSS own presentation. `status`, `format`, `health` and `diagnostics` format view fields. `store.ts` persists collapsed navigation in local storage. |
+| Settings and credentials | The engine writes local JSON through `atomic_write`. `engine_orgs` selects the organization credential source, `engine_secrets` defines the store and the desktop implements it in `keychain`. `gh` reads a CLI login. The desired-state adapter separately requires CLI authentication for reviewed changes. |
+| Collection and caching | `github` bounds pagination and caches ETags, response bodies and next-page links. `tailscale` reads the tailnet. `engine_machines` selects targets and schedules SSH reads. `machine` interprets platform reports. `engine_desired_store` caches parsed inventory by path and modification time and tracks observation timestamps per host. |
+| Derived data | `derive` indexes runner and job observations. `derive_machines` joins inventory and discovery. `machine_diagnostics` interprets clock, network, power and disk observations. `runner_version` compares release age, `labels` matches queue eligibility and `issues` projects attention findings. |
+| History and notifications | `monitoring/state` decides transitions, `monitoring/store` owns persistence and delivery acknowledgement, and `engine_monitoring` coordinates local settings and history. `monitoring/demo` constructs fictional events. |
+| API and command contracts | `local_api/queries` interprets IDs, filters and limits. `reads` projects snapshots, `checks` owns bounded background jobs, `common` handles metadata, errors and HTTP caching, and `schema` describes the routes. The Tauri server owns listener lifecycle and discovery. The CLI parity projections retain their own field names and exit codes. |
+| Reviewed changes | `desired/inventory` parses declarations. `state` and `plan` classify drift and actions. `engine_desired_review` captures review preconditions, including SSH identity from `engine_desired_ssh`. `desired/operations` executes with fresh checks through `github`, `remote` and `process`. Embedded native scripts implement platform-specific service behavior. |
+
+### Implementations with distinct contracts
+
+- The GitHub HTTP client retains last-good observations for monitoring. The desired-state GitHub
+  adapter reads through the CLI and validates the runner group before registration. Merging
+  them would change authentication, rate-limit and mutation behavior.
+- Scheduled machine polls can coalesce. On-demand HTTP checks wait for the running poll and
+  then collect their requested scope. Their lock acquisition behavior is part of the contract.
+- A fleet revision identifies a whole view. An ETag identifies a filtered response, including
+  job progress. The underlying fingerprint algorithm is shared.
+- A machine's current UI ID, persistent preferences key and effective SSH target have different
+  lifetimes. Replacing a tailnet node preserves inventory history. Changing transport identity
+  invalidates prior observations and pending review preconditions.
+- Rust view structs reference feature-owned types, and those features consume the aggregate
+  view. A new crate for every record would preserve those relationships while adding public
+  interfaces. The Cargo dependency direction is desktop → fleet.
+
 ## Decisions and progress
 
 1. Keep local API listener status in the desktop crate, which controls the listener's lifecycle.
@@ -59,9 +109,14 @@ Both batches passed independent review, workspace format, Clippy, Rust tests, ty
    exercised both a matching export and a deliberately stale binding. The full command passed
    with 64 generated types.
 
+8. Fail the production UI build on a runtime import cycle wholly within application source.
+   The common check builds into its temporary directory. The real build passed, and a temporary
+   two-module cycle failed with the import path. Independent review also verified that
+   dependency-library cycles and type-only imports are outside this rule.
+
 ## Work pool
 
 - Address partial GitHub organization mutations across config, Keychain and client cache.
-- Check UI dependency cycles and repeated domain decisions in detail panes and settings.
+- Resolve the mismatch between label-name heuristics in the UI and GitHub label provenance used by desired state.
 - Audit remaining configuration, credentials, retries, logging, storage, module dependencies
   and build contracts against their callers before choosing further changes.

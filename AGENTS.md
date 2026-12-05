@@ -4,7 +4,7 @@ Rust work follows `.agents/skills/rust-practices` (also linked from `.claude/ski
 specifics that take precedence:
 
 - **Verify loop:** Run `sh scripts/verify.sh`, also available as the Solo "Tests" command.
-  It checks formatting, Clippy, workspace tests, binding parity, TypeScript and Vitest, plus
+  It checks formatting, Clippy, workspace tests, binding parity, TypeScript, Vitest and the production UI build, plus
   installer recovery on macOS. `cargo-nextest` is not installed.
 - **Toolchain:** rustc 1.93, edition 2024, `rustfmt.toml` width 120. Don't change the global
   toolchain.

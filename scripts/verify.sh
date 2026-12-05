@@ -3,8 +3,9 @@
 # overwriting the files the frontend is about to compile.
 set -eu
 cd "$(dirname "$0")/.."
-bindings=$(mktemp -d)
-trap 'rm -rf "$bindings"' EXIT
+scratch=$(mktemp -d)
+bindings="$scratch/bindings"
+trap 'rm -rf "$scratch"' EXIT
 
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
@@ -15,6 +16,7 @@ if ! diff -ru src/bindings "$bindings"; then
 fi
 pnpm typecheck
 pnpm test
+pnpm exec vite build --outDir "$scratch/preview"
 if [ "$(uname -s)" = Darwin ]; then
   sh scripts/install-app.test.sh
 fi

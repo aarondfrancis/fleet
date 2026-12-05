@@ -1,10 +1,12 @@
 /// <reference types="vitest/config" />
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 // Unique per project; must match devUrl in src-tauri/tauri.conf.json.
 const DEV_PORT = 5487;
+const appSource = fileURLToPath(new URL("./src/", import.meta.url));
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -18,6 +20,14 @@ export default defineConfig({
   envPrefix: ["VITE_", "TAURI_ENV_*"],
   build: {
     target: "safari15",
+    rollupOptions: {
+      onwarn(warning, report) {
+        if (warning.code === "CIRCULAR_DEPENDENCY" && warning.ids?.every((id) => id.startsWith(appSource))) {
+          throw new Error(warning.message);
+        }
+        report(warning);
+      },
+    },
     minify: !process.env.TAURI_ENV_DEBUG ? "esbuild" : false,
   },
   test: {
