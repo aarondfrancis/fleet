@@ -31,37 +31,30 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
   return invoke<T>(cmd, args);
 }
 
-/** Notify every window only after a settings mutation succeeds. */
-async function updateConfig(cmd: string, args?: Record<string, unknown>): Promise<void> {
-  await invoke<void>(cmd, args);
-  // A notification failure must not turn a completed save into a reported failure.
-  await emitEvent("config-updated").catch((error) => console.error("Couldn't notify settings listeners", error));
-}
-
 export const commands = {
   getFleet: (): Promise<FleetView> => (isTauri ? invoke("get_fleet") : Promise.resolve(previewFleet())),
   getConfig: (): Promise<AppConfig> =>
     isTauri ? invoke("get_config") : Promise.resolve({ orgs: [], ignoredPeers: [], machinePreferences: {}, demoMode: true, localApi: false, desktopNotifications: false, inventoryPath: null }),
   refreshNow: () => invoke<void>("refresh_now"),
   addOrg: (login: string, auth: OrgAuth, token: string | null, repoScope: RepoScope) =>
-    updateConfig("add_org", { login, auth, token, repoScope }),
+    invoke<void>("add_org", { login, auth, token, repoScope }),
   getGhStatus: (): Promise<GhStatus> =>
     isTauri
       ? invoke("get_gh_status")
       : Promise.resolve({ installed: false, path: null, host: "github.com", login: null, scopes: [], missingRunnersScope: false, problem: "Only in the desktop app", fix: null }),
-  useGhForOrg: (login: string) => updateConfig("use_gh_for_org", { login }),
-  updateOrgToken: (login: string, token: string) => updateConfig("update_org_token", { login, token }),
-  setOrgScope: (login: string, repoScope: RepoScope) => updateConfig("set_org_scope", { login, repoScope }),
-  removeOrg: (login: string) => updateConfig("remove_org", { login }),
-  ignorePeer: (nodeId: string) => updateConfig("ignore_peer", { nodeId }),
-  unignorePeer: (nodeId: string) => updateConfig("unignore_peer", { nodeId }),
+  useGhForOrg: (login: string) => invoke<void>("use_gh_for_org", { login }),
+  updateOrgToken: (login: string, token: string) => invoke<void>("update_org_token", { login, token }),
+  setOrgScope: (login: string, repoScope: RepoScope) => invoke<void>("set_org_scope", { login, repoScope }),
+  removeOrg: (login: string) => invoke<void>("remove_org", { login }),
+  ignorePeer: (nodeId: string) => invoke<void>("ignore_peer", { nodeId }),
+  unignorePeer: (nodeId: string) => invoke<void>("unignore_peer", { nodeId }),
   setMachinePreferences: (id: string, displayName: string, description: string) =>
-    updateConfig("set_machine_preferences", { id, displayName, description }),
-  setDemoMode: (on: boolean) => updateConfig("set_demo_mode", { on }),
+    invoke<void>("set_machine_preferences", { id, displayName, description }),
+  setDemoMode: (on: boolean) => invoke<void>("set_demo_mode", { on }),
   setMachineMaintenance: (id: string, paused: boolean) => invoke<void>("set_machine_maintenance", { id, paused }),
   getMonitoringEvents: (machineKey: string | null, before: string | null) =>
     invoke<FleetMachineEvent[]>("get_monitoring_events", { machineKey, before }),
-  setDesktopNotifications: (enabled: boolean) => updateConfig("set_desktop_notifications", { enabled }),
+  setDesktopNotifications: (enabled: boolean) => invoke<void>("set_desktop_notifications", { enabled }),
   testDesktopNotification: () => invoke<void>("test_desktop_notification"),
   openGithubUrl: (url: string) => (isTauri ? invoke<void>("open_github_url", { url }) : Promise.resolve(void window.open(url))),
 
@@ -80,7 +73,7 @@ export const commands = {
     isTauri
       ? invoke("get_local_api_status")
       : Promise.resolve({ enabled: false, url: null, error: "Only in the desktop app", discoveryFile: null }),
-  setLocalApi: (on: boolean) => updateConfig("set_local_api", { on }),
+  setLocalApi: (on: boolean) => invoke<void>("set_local_api", { on }),
 };
 
 export async function onFleetUpdated(handler: (view: FleetView) => void): Promise<() => void> {

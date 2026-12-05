@@ -14,7 +14,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("configuration notifications", () => {
-  it("broadcasts every configuration mutation only after its successful save", async () => {
+  it("waits for each native configuration save without emitting a duplicate notification", async () => {
     const { commands } = await import("./tauri");
     const mutations = [
       () => commands.addOrg("example", "ghCli", null, { kind: "none" }),
@@ -39,7 +39,7 @@ describe("configuration notifications", () => {
       expect(emit).not.toHaveBeenCalled();
       saved();
       await pending;
-      expect(emit).toHaveBeenCalledExactlyOnceWith("config-updated");
+      expect(emit).not.toHaveBeenCalled();
     }
   });
 

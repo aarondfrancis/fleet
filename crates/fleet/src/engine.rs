@@ -30,6 +30,7 @@ pub enum EngineError {
 pub struct Engine {
     config_path: PathBuf,
     config: RwLock<AppConfig>,
+    config_saved: tokio::sync::broadcast::Sender<()>,
     obs: RwLock<Observations>,
     secrets: Arc<dyn SecretStore>,
     github: Mutex<HashMap<String, Arc<GithubClient>>>,
@@ -79,6 +80,7 @@ impl Engine {
         Ok(Self {
             config_path,
             config: RwLock::new(config),
+            config_saved: tokio::sync::broadcast::channel(16).0,
             obs: RwLock::new(Observations::default()),
             secrets,
             github: Mutex::new(HashMap::new()),
@@ -114,6 +116,11 @@ impl Engine {
         self.desired_changed.send_modify(|v| *v = v.wrapping_add(1));
     }
 
+    /// Subscribe to completed settings saves. A lagged consumer can re-read the current config.
+    pub fn config_saves(&self) -> tokio::sync::broadcast::Receiver<()> {
+        self.config_saved.subscribe()
+    }
+
     pub fn config(&self) -> AppConfig {
         self.config.read_locked().clone()
     }
@@ -139,6 +146,8 @@ impl Engine {
         f(&mut next);
         save_json(&self.config_path, &next)?;
         *config = next;
+        // CLI and test engines may have no settings listeners.
+        let _ = self.config_saved.send(());
         Ok(())
     }
 
@@ -198,4 +207,29 @@ impl Engine {
 fn save_json(path: &Path, value: &impl serde::Serialize) -> Result<(), EngineError> {
     let bytes = serde_json::to_vec_pretty(value).map_err(|e| EngineError::Storage(e.to_string()))?;
     crate::atomic_write::atomic_write(path, &bytes).map_err(|e| EngineError::Storage(e.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::sync::broadcast::error::TryRecvError;
+
+    #[test]
+    fn settings_saves_notify_after_commit_and_failed_writes_leave_the_previous_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let engine = Engine::load(&path, Arc::new(MemorySecrets::default())).unwrap();
+        let mut saves = engine.config_saves();
+        engine.set_demo_mode(true).unwrap();
+        assert_eq!(saves.try_recv(), Ok(()));
+        let persisted: AppConfig = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(persisted, engine.config());
+        assert!(persisted.demo_mode);
+
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        assert!(engine.set_demo_mode(false).is_err());
+        assert_eq!(saves.try_recv(), Err(TryRecvError::Empty));
+        assert_eq!(engine.config(), persisted);
+    }
 }

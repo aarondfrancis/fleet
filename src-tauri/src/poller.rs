@@ -149,6 +149,20 @@ pub fn start(app: AppHandle, engine: Arc<Engine>) {
         });
     }
 
+    // A native menu action and an IPC command both save through the same engine.
+    {
+        let app = app.clone();
+        let mut saves = engine.config_saves();
+        tauri::async_runtime::spawn(async move {
+            use tokio::sync::broadcast::error::RecvError;
+            while let Ok(()) | Err(RecvError::Lagged(_)) = saves.recv().await {
+                if let Err(error) = app.emit("config-updated", ()) {
+                    tracing::warn!("couldn't notify settings listeners: {error}");
+                }
+            }
+        });
+    }
+
     // Desired state is part of the fleet view: push it whenever a check or
     // change progresses.
     {
