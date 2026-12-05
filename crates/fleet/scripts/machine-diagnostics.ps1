@@ -20,6 +20,10 @@ if ($ts) {
       Fact tailscale_ssh ([string]$prefs.RunSSH).ToLowerInvariant()
       # ForceDaemon is omitted when false; require recognizable successful prefs.
       Fact tailscale_unattended ([string]($prefs.ForceDaemon -eq $true)).ToLowerInvariant()
+      Fact tailscale_accept_routes ([string]($prefs.RouteAll -eq $true)).ToLowerInvariant()
+      # AutoUpdate.Apply is null until someone chooses.
+      $apply = $prefs.AutoUpdate.Apply
+      Fact tailscale_auto_update $(if ($null -eq $apply) { 'null' } else { ([string]$apply).ToLowerInvariant() })
     }
   } catch { }
   try {
@@ -33,6 +37,29 @@ if ($ts) {
 try {
   $service = Get-CimInstance Win32_Service -Filter "Name = 'Tailscale'"
   Fact tailscale_startup $service.StartMode
+} catch { }
+try {
+  # The route to this machine's own default gateway shows whether an accepted
+  # subnet route has taken over its local network.
+  $default = Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object { $_.RouteMetric + $_.InterfaceMetric } | Select-Object -First 1
+  if ($default -and $default.NextHop -and $default.NextHop -ne '0.0.0.0') {
+    Fact lan_route_interface (Find-NetRoute -RemoteIPAddress $default.NextHop | Select-Object -Last 1).InterfaceAlias
+  }
+} catch { }
+try {
+  $time = Get-CimInstance Win32_Service -Filter "Name = 'W32Time'"
+  Fact time_service $time.State
+  Fact time_startup $time.StartMode
+  if ($time.State -eq 'Running') {
+    # Reads the local service; contacts no server. The labels are English-only,
+    # so on other display languages these facts stay unknown.
+    $w32 = (& w32tm.exe /query /status /verbose 2>$null | Out-String)
+    if ($LASTEXITCODE -eq 0) {
+      if ($w32 -match '(?m)^Leap Indicator:\s*(\d)') { Fact time_leap $Matches[1] }
+      if ($w32 -match '(?m)^Source:\s*(.+?)\s*$') { Fact time_source $Matches[1] }
+      if ($w32 -match '(?m)^Phase Offset:\s*(\S+)') { Fact time_offset $Matches[1] }
+    }
+  }
 } catch { }
 function PowerIndexes($key, $group, $setting) {
   try {

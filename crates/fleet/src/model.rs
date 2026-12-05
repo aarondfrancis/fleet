@@ -185,6 +185,9 @@ pub struct TailnetPeer {
     /// SSH host keys the node publishes to the tailnet (Tailscale SSH). Used to
     /// identify peers with Tailscale SSH enabled.
     pub ssh_host_keys: Vec<String>,
+    /// When the machine's key lapses and it must sign in again. Absent when key
+    /// expiry is disabled for it.
+    pub key_expiry: Option<DateTime<Utc>>,
 }
 
 impl TailnetPeer {

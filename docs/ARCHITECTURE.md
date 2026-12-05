@@ -28,7 +28,12 @@ state. No runner credential files are read.
 The same SSH session includes native machine diagnostics. `machine_diagnostics.rs` interprets
 selected facts from Tailscale, pmset, systemd/logind or Windows powercfg, alongside disk and runner
 facts. Only selected Tailscale preference fields are returned; raw preferences and private state
-never leave the machine. Checks distinguish pass, warning, information and unknown. An incomplete
+never leave the machine. Its `tailnet` checks compare a machine with the rest of the fleet: a key
+that expires (read from the tailnet, not over SSH), a Tailscale version a minor release or more
+behind the newest on any inspected machine, an accepted subnet route that has taken over the
+machine's own local network, and auto-update left off where the installation can update itself.
+Its `clock` check reads the local time service (Windows Time, chrony or systemd-timesyncd); macOS
+exposes no such state, so there the collector asks `time.apple.com` once per inspection. Checks distinguish pass, warning, information and unknown. An incomplete
 diagnostic section becomes unknown without discarding otherwise valid health and runner data.
 Diagnostics inherit the health observation's timestamp and freshness. Fleet warnings use only
 fresh, connected observations, and include discovered machines without inventory entries.

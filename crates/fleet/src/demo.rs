@@ -241,6 +241,7 @@ fn peer(id: &str, host: &str, os: &str, online: bool, last_seen: Option<DateTime
         } else {
             vec![]
         },
+        key_expiry: None,
     }
 }
 
@@ -358,6 +359,19 @@ fn report(
             ("tailscale_backend", "Running"),
             ("tailscale_ssh", if os == OsFamily::Windows { "false" } else { "true" }),
             ("tailscale_unattended", "true"),
+            ("tailscale_accept_routes", "false"),
+            ("tailscale_auto_update", "true"),
+            ("os_like", "ubuntu debian"),
+            (
+                "lan_route_interface",
+                if os == OsFamily::Windows { "Ethernet" } else { "en0" },
+            ),
+            ("time_service", "Running"),
+            ("time_startup", "Auto"),
+            ("time_leap", "0"),
+            ("time_source", "time.windows.com,0x9"),
+            ("time_synced", "yes"),
+            ("time_offset", "0.0042s"),
             (
                 "tailscale_startup",
                 if os == OsFamily::Windows { "Auto" } else { "enabled" },

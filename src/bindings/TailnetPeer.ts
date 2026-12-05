@@ -13,4 +13,9 @@ os: string, ips: Array<string>, online: boolean, lastSeen: string | null, tags: 
  * SSH host keys the node publishes to the tailnet (Tailscale SSH). Used to
  * identify peers with Tailscale SSH enabled.
  */
-sshHostKeys: Array<string>, };
+sshHostKeys: Array<string>, 
+/**
+ * When the machine's key lapses and it must sign in again. Absent when key
+ * expiry is disabled for it.
+ */
+keyExpiry: string | null, };

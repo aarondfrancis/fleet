@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::machine::{MachineReport, MachineTarget, OsFamily};
+use crate::machine_diagnostics::{Surroundings, TailscaleVersion, tailscale_version};
 use chrono::{DateTime, Utc};
 
 use super::{GhEntry, GithubIndex, connection, runner_view};
@@ -61,6 +62,8 @@ struct DeriveCtx<'a> {
     inventory: Option<&'a Inventory>,
     checked: Option<&'a Checked>,
     gh: &'a GithubIndex,
+    /// The newest Tailscale version any inspected machine reports.
+    newest_tailscale: Option<TailscaleVersion>,
     now: DateTime<Utc>,
 }
 
@@ -102,6 +105,12 @@ pub(super) fn assemble(
         inventory,
         checked,
         gh,
+        newest_tailscale: obs
+            .machines
+            .values()
+            .filter_map(|o| o.report.as_ref()?.value.diagnostics.get("tailscale_version"))
+            .filter_map(|v| tailscale_version(v))
+            .max(),
         now,
     };
 
@@ -277,7 +286,15 @@ fn machine_view(slot: &Slot<'_>, ctx: &DeriveCtx<'_>, matched: &mut HashSet<Stri
         diagnostics: report.map(|r| crate::machine_diagnostics::MachineDiagnostics {
             as_of: r.at,
             stale: !fresh,
-            checks: crate::machine_diagnostics::evaluate(&r.value, slot.host),
+            checks: crate::machine_diagnostics::evaluate(
+                &r.value,
+                slot.host,
+                &Surroundings {
+                    peer: slot.peer,
+                    newest_tailscale: ctx.newest_tailscale,
+                    now: ctx.now,
+                },
+            ),
         }),
         monitoring: crate::monitoring::FleetMachineMonitoring::default(),
         runners,

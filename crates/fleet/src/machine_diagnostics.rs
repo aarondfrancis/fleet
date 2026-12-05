@@ -6,6 +6,7 @@ use ts_rs::TS;
 
 use crate::desired::model::{Host, ServiceMode, is_active};
 use crate::machine::{LOW_DISK_FREE_PERCENT, MachineReport, OsFamily, free_percent, gib};
+use crate::model::TailnetPeer;
 use DiagnosticGroup::{Network, Power, Runners, System};
 use DiagnosticStatus::{Info, Pass, Unknown, Warn};
 
@@ -54,13 +55,33 @@ pub struct MachineDiagnostics {
     pub checks: Vec<MachineDiagnostic>,
 }
 
+mod clock;
+mod tailnet;
+
+pub(crate) use tailnet::{TailscaleVersion, tailscale_version};
+
+/// What a machine's checks compare its own report with.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Surroundings<'a> {
+    /// The machine as the tailnet lists it.
+    pub peer: Option<&'a TailnetPeer>,
+    /// The newest Tailscale version an inspected machine reports.
+    pub newest_tailscale: Option<TailscaleVersion>,
+    pub now: DateTime<Utc>,
+}
+
 /// Interpret collected facts without making any network calls or changing a host.
-pub(crate) fn evaluate(report: &MachineReport, host: Option<&Host>) -> Vec<MachineDiagnostic> {
+pub(crate) fn evaluate(
+    report: &MachineReport,
+    host: Option<&Host>,
+    surroundings: &Surroundings<'_>,
+) -> Vec<MachineDiagnostic> {
     let mut checks = Checks {
         report,
         checks: Vec::new(),
     };
-    checks.tailscale();
+    checks.tailscale(surroundings.newest_tailscale);
+    checks.tailnet(host.is_some(), surroundings);
     match report.os {
         OsFamily::Macos | OsFamily::Windows => checks.power_mac_windows(),
         OsFamily::Linux => checks.power_linux(),
@@ -74,6 +95,7 @@ pub(crate) fn evaluate(report: &MachineReport, host: Option<&Host>) -> Vec<Machi
         ),
     }
     checks.system();
+    checks.clock();
     if let Some(host) = host.filter(|h| h.runners.iter().any(|r| !r.decommission)) {
         checks.runners(host);
     }
@@ -121,7 +143,7 @@ impl<'a> Checks<'a> {
         self.add(id, group, title, status, value.unwrap_or("Unknown"), detail.into());
     }
 
-    fn tailscale(&mut self) {
+    fn tailscale(&mut self, newest: Option<TailscaleVersion>) {
         let installation = self.get("tailscale_install");
         let variant = match installation {
             Some("cli-daemon") => Some("CLI + daemon"),
@@ -142,13 +164,7 @@ impl<'a> Checks<'a> {
                 |p| format!("CLI: {p}. GUI installations can also include a CLI."),
             ),
         );
-        self.add_fact(
-            "tailscale-version",
-            Network,
-            "Tailscale version",
-            self.get("tailscale_version"),
-            "Version reported by the local Tailscale daemon.",
-        );
+        self.tailscale_version(newest);
         let backend = self.get("tailscale_backend");
         self.add(
             "tailscale-state",

@@ -394,6 +394,7 @@ fn placeholder_ignored(i: &IgnoredPeer) -> DiscoveredPeerView {
             last_seen: None,
             tags: Vec::new(),
             ssh_host_keys: Vec::new(),
+            key_expiry: None,
         },
         ignored_at: Some(i.ignored_at),
     }

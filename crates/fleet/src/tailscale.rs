@@ -81,6 +81,8 @@ pub fn parse_status(json: &str) -> Result<TailnetSnapshot, String> {
         tags: Vec<String>,
         #[serde(rename = "sshHostKeys", default)]
         ssh_host_keys: Vec<String>,
+        #[serde(default)]
+        key_expiry: Option<DateTime<Utc>>,
     }
 
     let s: Status = serde_json::from_str(json).map_err(|e| format!("Unexpected tailscale status output: {e}"))?;
@@ -103,6 +105,7 @@ pub fn parse_status(json: &str) -> Result<TailnetSnapshot, String> {
             last_seen: n.last_seen.filter(|t| t.timestamp() > 0),
             tags: n.tags,
             ssh_host_keys: n.ssh_host_keys,
+            key_expiry: n.key_expiry.filter(|t| t.timestamp() > 0),
         })
         .collect();
     Ok(TailnetSnapshot {
@@ -130,6 +133,7 @@ mod tests {
                           "LastSeen": "0001-01-01T00:00:00Z"},
             "nodekey:b": {"ID": "nBox", "HostName": "linux-box", "DNSName": "linux-box.tail1.ts.net.", "OS": "linux",
                           "TailscaleIPs": ["100.64.0.3"], "Online": false, "LastSeen": "2026-10-02T08:00:00Z",
+                          "KeyExpiry": "2027-06-03T02:44:00Z",
                           "Tags": ["tag:runner"], "sshHostKeys": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyForTests"]},
             "nodekey:c": {"ID": "nPhone", "HostName": "iphone", "DNSName": "iphone.tail1.ts.net.", "OS": "iOS",
                           "TailscaleIPs": ["100.64.0.4"], "Online": true}
@@ -148,6 +152,8 @@ mod tests {
         assert_eq!(boxx.ssh_host_keys.len(), 1);
         assert!(mini.ssh_host_keys.is_empty());
         assert!(boxx.last_seen.is_some());
+        assert_eq!(boxx.key_expiry, Some("2027-06-03T02:44:00Z".parse().unwrap()));
+        assert_eq!(mini.key_expiry, None);
         let phone = snap.peers.iter().find(|p| p.node_id == "nPhone").unwrap();
         assert!(!phone.can_host_runners());
     }

@@ -75,6 +75,7 @@ fn fixture(source: Arc<dyn MachineSource>, inventory: &str) -> (tempfile::TempDi
                     last_seen: None,
                     tags: vec![],
                     ssh_host_keys: vec![],
+                    key_expiry: None,
                 }],
                 ..Default::default()
             })

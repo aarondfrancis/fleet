@@ -446,6 +446,7 @@ fn inventory_hosts_match_tailnet_machines_by_their_ssh_target() {
         last_seen: None,
         tags: vec![],
         ssh_host_keys: vec![],
+        key_expiry: None,
     };
     let peers = vec![
         peer("n1", "Build Studio", "studio.example.ts.net"),
@@ -524,6 +525,7 @@ async fn ssh_aliases_resolve_to_their_tailnet_machine() {
                 last_seen: None,
                 tags: vec![],
                 ssh_host_keys: vec![],
+                key_expiry: None,
             }],
         })
     });
@@ -884,6 +886,7 @@ async fn execution_rejects_a_new_peer_ownership_blocker_even_when_plan_items_are
         last_seen: None,
         tags: vec![],
         ssh_host_keys: vec![],
+        key_expiry: None,
     });
     f.engine.poll_tailscale().await;
     // Host facts and GitHub facts have not changed; only ownership became ambiguous.

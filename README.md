@@ -85,8 +85,11 @@ can't be collected shows as unknown. Busy/idle and job details come from GitHub.
 SSH identity, disk capacity and runner services. It runs with the minute-by-minute check,
 including on machines without runners, and current warnings appear in the fleet overview. macOS
 checks AC sleep and power recovery; Linux checks systemd sleep masks and logind idle settings;
-Windows checks AC and battery power plans and Tailscale unattended mode. The app never changes
-these settings. **Runner checks** (**Run checks**) are the deeper, on-demand inventory and
+Windows checks AC and battery power plans and Tailscale unattended mode. Every machine is also
+compared with the rest of the fleet: a Tailscale key that expires, a Tailscale version a minor
+release or more behind the newest one in use, an accepted subnet route that has taken over the
+machine's own local network, auto-update left off, and a clock that is wrong or that nothing keeps
+right. The app never changes these settings. **Runner checks** (**Run checks**) are the deeper, on-demand inventory and
 prerequisite checks.
 
 **Edit…** beside a machine's name, or in Settings ▸ Machines, gives it a display name and

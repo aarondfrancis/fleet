@@ -79,6 +79,7 @@ fn peer(id: &str, host: &str, os: &str, online: bool) -> TailnetPeer {
         last_seen: (!online).then(|| ago(3600)),
         tags: vec![],
         ssh_host_keys: vec![],
+        key_expiry: None,
     }
 }
 
@@ -649,4 +650,38 @@ fn overdue_runner_updates_are_findings_only_on_machines() {
     let v = f.view();
     assert_eq!(v.unmatched_runners[0].github.as_ref().unwrap().update, None);
     assert!(v.issues.iter().all(|i| !i.id.ends_with(":update")));
+}
+
+#[test]
+fn tailnet_checks_compare_a_machine_with_its_peer_and_the_newest_tailscale() {
+    use crate::machine_diagnostics::DiagnosticStatus::{Pass, Warn};
+    let (config, mut obs, plan) = demo();
+    let studio = obs.machines.get_mut("inv:studio").unwrap().report.as_mut().unwrap();
+    studio
+        .value
+        .diagnostics
+        .insert("tailscale_version".into(), "1.92.1".into());
+    let expires = now() + Duration::days(90);
+    let peers = &mut obs.tailscale.as_mut().unwrap().value.peers;
+    peers.iter_mut().find(|p| p.hostname == "studio").unwrap().key_expiry = Some(expires);
+
+    let view = derive(&config, &obs, &plan, now(), DataSource::Demo);
+    let found = |machine: &MachineView, id: &str| {
+        let checks = &machine.diagnostics.as_ref().unwrap().checks;
+        let check = checks.iter().find(|c| c.id == id).unwrap();
+        (check.status, check.value.clone())
+    };
+    let studio = view.machines.iter().find(|m| m.display_name == "studio").unwrap();
+    assert_eq!(found(studio, "tailscale-version"), (Pass, "1.92.1".into()));
+    assert_eq!(
+        found(studio, "tailscale-key-expiry"),
+        (Warn, format!("Expires {}", expires.format("%Y-%m-%d")))
+    );
+    let other = view
+        .machines
+        .iter()
+        .find(|m| m.display_name != "studio" && m.diagnostics.is_some())
+        .unwrap();
+    assert_eq!(found(other, "tailscale-version"), (Warn, "1.90.0".into()));
+    assert_eq!(found(other, "tailscale-key-expiry"), (Pass, "Disabled".into()));
 }
