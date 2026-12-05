@@ -11,7 +11,7 @@ impl Engine {
     /// with the fleet view they were evaluated on, including the alerts this round changed.
     /// Performs local disk I/O; call off the async runtime.
     pub fn record_monitoring(&self, now: DateTime<Utc>) -> (Vec<FleetMachineEvent>, FleetView) {
-        let mut view = self.view();
+        let mut view = self.observed_view();
         let mut monitoring = self.monitoring.locked();
         // Read the preference under the same lock as preference changes and outbox updates.
         view.monitoring.desktop_notifications = self.config().desktop_notifications;

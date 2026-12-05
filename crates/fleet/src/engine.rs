@@ -126,6 +126,17 @@ impl Engine {
     }
 
     pub fn view(&self) -> FleetView {
+        let mut view = self.observed_view();
+        if view.source == DataSource::Live {
+            let (at, notifications) = (view.generated_at, view.monitoring.desktop_notifications);
+            self.monitoring.locked().attach(&mut view, at, notifications);
+            crate::issues::attach(&mut view);
+        }
+        view
+    }
+
+    /// Live observations before journal attachment, or the self-contained demo snapshot.
+    fn observed_view(&self) -> FleetView {
         let now = Utc::now();
         let config = self.config();
         if config.demo_mode {
@@ -133,10 +144,7 @@ impl Engine {
         }
         let plan = self.plan_inputs();
         let mut view = derive_without_issues(&config, &self.obs.read_locked(), &plan, now, DataSource::Live);
-        self.monitoring
-            .locked()
-            .attach(&mut view, now, config.desktop_notifications);
-        crate::issues::attach(&mut view);
+        view.monitoring.desktop_notifications = config.desktop_notifications;
         view
     }
 

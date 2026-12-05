@@ -86,6 +86,26 @@ fn fixture(source: Arc<dyn MachineSource>, inventory: &str) -> (tempfile::TempDi
 }
 
 #[tokio::test]
+async fn switching_to_demo_during_resolution_skips_machine_reads() {
+    let source = Arc::new(FakeMachine::default());
+    let (_dir, engine) = fixture(source.clone(), INVENTORY);
+    let engine = Arc::new_cyclic(|weak: &std::sync::Weak<Engine>| {
+        let weak = weak.clone();
+        engine.with_desired_io(DesiredIo {
+            boundaries: Arc::new(|_| panic!("no runner operations")),
+            sleep: |_| panic!("no operation waits"),
+            resolve_ssh_transport: Arc::new(move |_| {
+                weak.upgrade().unwrap().set_demo_mode(true).unwrap();
+                None
+            }),
+        })
+    });
+    engine.poll_machines().await;
+    assert!(engine.config().demo_mode);
+    assert!(source.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn success_failure_and_recovery_preserve_last_success_until_replaced() {
     let fake = Arc::new(FakeMachine::default());
     *fake.failures.lock().unwrap() = VecDeque::from([false, true, false]);

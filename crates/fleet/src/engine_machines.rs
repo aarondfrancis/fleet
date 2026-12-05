@@ -80,7 +80,10 @@ impl Engine {
         if let Ok(inventory) = self.read_inventory().await {
             self.resolve_ssh_hosts(&inventory).await;
         }
-        let view = self.view();
+        let view = self.observed_view();
+        if view.source == crate::model::DataSource::Demo {
+            return;
+        }
         let targets = view
             .machines
             .into_iter()
