@@ -43,10 +43,15 @@ Both batches passed independent review, workspace format, Clippy, Rust tests, ty
    verification commands and independent review passed. A static import scan of 47 production
    UI modules before extraction found no runtime cycle.
 
+5. Serialize installation to one destination with the macOS PID lock. Recover a previous
+   bundle before attempting the build and restore it when the second rename fails. Independent
+   review and `sh scripts/install-app.test.sh` verified recovery, contention and replacement
+   using temporary bundles. Code signing and app shutdown were simulated.
+
 ## Work pool
 
 - Address partial GitHub organization mutations across config, Keychain and client cache.
-- Recover interrupted app publication in the installer and exercise it with temporary bundles.
+- Use the same settings defaults for startup and deserializing older configurations.
 - Check UI dependency cycles and repeated domain decisions in detail panes and settings.
 - Audit remaining configuration, credentials, retries, logging, storage, module dependencies
   and build contracts against their callers before choosing further changes.

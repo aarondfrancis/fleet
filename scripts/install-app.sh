@@ -17,17 +17,30 @@ APP="Runner Dashboard.app"
 DEST_DIR="${INSTALL_DIR:-/Applications}"
 BUILT="target/release/bundle/macos/$APP"
 
+if [ ! -w "$DEST_DIR" ]; then
+  echo "error: $DEST_DIR isn't writable by $(id -un)" >&2
+  exit 1
+fi
+
+dest="$DEST_DIR/$APP"
+staged="$DEST_DIR/.$APP.installing"
+old="$DEST_DIR/.$APP.previous"
+lock="$DEST_DIR/.$APP.install.lock"
+shlock -p "$$" -f "$lock" || { echo "error: couldn't acquire install lock at $lock" >&2; exit 1; }
+trap 'rm -f "$lock"' EXIT
+
+# A previous install may have stopped between the two renames. Recover even if
+# this invocation subsequently fails to build or verify its replacement.
+if [ ! -e "$dest" ] && [ -d "$old" ]; then
+  mv "$old" "$dest"
+fi
+
 if [ "${SKIP_BUILD:-0}" != 1 ]; then
   pnpm install --frozen-lockfile
   pnpm tauri build
 fi
 [ -d "$BUILT" ] || { echo "error: $BUILT wasn't built" >&2; exit 1; }
 codesign --verify --deep --strict "$BUILT"
-
-if [ ! -w "$DEST_DIR" ]; then
-  echo "error: $DEST_DIR isn't writable by $(id -un)" >&2
-  exit 1
-fi
 
 # Quit a running copy so the swap doesn't pull files out from under it.
 if osascript -e 'application id "dev.runnerdashboard.app" is running' 2>/dev/null | grep -q true; then
@@ -41,15 +54,17 @@ if osascript -e 'application id "dev.runnerdashboard.app" is running' 2>/dev/nul
   done
 fi
 
-staged="$DEST_DIR/.$APP.installing"
-old="$DEST_DIR/.$APP.previous"
-rm -rf "$staged" "$old"
+rm -rf "$staged"
 ditto "$BUILT" "$staged"
 codesign --verify --deep --strict "$staged"
-if [ -d "$DEST_DIR/$APP" ]; then
-  mv "$DEST_DIR/$APP" "$old"
+if [ -d "$dest" ]; then
+  rm -rf "$old"
+  mv "$dest" "$old"
 fi
-mv "$staged" "$DEST_DIR/$APP"
+if ! mv "$staged" "$dest"; then
+  if [ -d "$old" ]; then mv "$old" "$dest"; fi
+  exit 1
+fi
 rm -rf "$old"
 
 version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$DEST_DIR/$APP/Contents/Info.plist")
