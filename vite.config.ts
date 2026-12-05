@@ -1,12 +1,12 @@
 /// <reference types="vitest/config" />
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vite";
+import { defineConfig, normalizePath } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 // Unique per project; must match devUrl in src-tauri/tauri.conf.json.
 const DEV_PORT = 5487;
-const appSource = fileURLToPath(new URL("./src/", import.meta.url));
+const appSource = normalizePath(fileURLToPath(new URL("./src", import.meta.url))) + "/";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],

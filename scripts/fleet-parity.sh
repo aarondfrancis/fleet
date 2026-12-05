@@ -27,8 +27,7 @@ for command in "${COMMANDS[@]}"; do
   esac
 done
 
-cargo build -q -p fleet --example fleet --manifest-path "$ROOT/Cargo.toml"
-NEW="$ROOT/target/debug/examples/fleet"
+NEW=(cargo run --quiet --manifest-path "$ROOT/Cargo.toml" -p fleet --example fleet --)
 TMP="${TMPDIR:-/tmp}"
 OUT="$(mktemp -d "${TMP%/}/fleet-parity.XXXXXX")"
 
@@ -38,7 +37,7 @@ for command in "${COMMANDS[@]}"; do
   # no JSON, means the command itself failed.
   old_exit=0 new_exit=0
   "$OLD/bin/fleet" --inventory "$INVENTORY" "$command" --json >"$OUT/old-$command.json" 2>"$OUT/old-$command.err" || old_exit=$?
-  "$NEW" --inventory "$INVENTORY" "$command" --json >"$OUT/new-$command.json" 2>"$OUT/new-$command.err" || new_exit=$?
+  "${NEW[@]}" --inventory "$INVENTORY" "$command" --json >"$OUT/new-$command.json" 2>"$OUT/new-$command.err" || new_exit=$?
   failed=0
   for side in old new; do
     code=$([ "$side" = old ] && echo "$old_exit" || echo "$new_exit")

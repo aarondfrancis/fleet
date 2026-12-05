@@ -49,6 +49,8 @@ flowchart TD
 | History and notifications | `monitoring/state` decides transitions, `monitoring/store` owns persistence and delivery acknowledgement, and `engine_monitoring` coordinates local settings and history. `monitoring/demo` constructs fictional events. |
 | API and command contracts | `local_api/queries` interprets IDs, filters and limits. `reads` projects snapshots, `checks` owns bounded background jobs, `common` handles metadata, errors and HTTP caching, and `schema` describes the routes. The Tauri server owns listener lifecycle and discovery. The CLI parity projections retain their own field names and exit codes. |
 | Reviewed changes | `desired/inventory` parses declarations. `state` and `plan` classify drift and actions. `engine_desired_review` captures review preconditions, including SSH identity from `engine_desired_ssh`. `desired/operations` executes with fresh checks through `github`, `remote` and `process`. Embedded native scripts implement platform-specific service behavior. |
+| Configuration and process environment | The inventory loader owns `RUNNER_DASHBOARD_INVENTORY` and SSH variable expansion. The GitHub CLI adapter owns `RUNNER_DASHBOARD_GH`. The desktop listener owns `RUNNER_DASHBOARD_API_PORT`. Persisted preferences belong to `AppConfig`. |
+| Error reporting and observability | Adapters return typed failures to their callers. The engine retains polling errors alongside successful samples. Desktop tracing records lifecycle and delivery failures. The notification journal persists retries and acknowledgements. HTTP translates errors at its response boundary and the CLI owns stderr and exit status. |
 
 ### Implementations with distinct contracts
 
@@ -173,6 +175,13 @@ Both batches passed independent review, workspace format, Clippy, Rust tests, ty
     and subsequent retry. The full verification command passed on Rust 1.93 with 337 Rust
     and 51 frontend tests. These guarantees apply within one running engine. Process death
     between durable writes would require a cross-store recovery protocol.
+
+18. The parity script now asks Cargo to execute the fleet example. With an external Cargo
+    target directory, the old script built successfully and then exited 127 trying to run a
+    nonexistent checkout-local binary. Inventory, status, plan and doctor now match the Python
+    CLI in JSON and exit status on an offline fictional fixture. The frontend cycle check
+    normalizes its source path using Vite's module-ID convention, including the source
+    directory separator. The common verification command passed.
 
 ## Work pool
 

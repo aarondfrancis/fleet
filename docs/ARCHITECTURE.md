@@ -99,7 +99,11 @@ history is fictional, generated separately, and never touches the journal or sen
 Monitoring uses the GitHub CLI login by default, held in memory, or a pasted token kept in the
 macOS Keychain. Changes always use the `gh` login ([FLEET.md](FLEET.md#setup)). Org runner lists
 and per-repository workflow jobs are fetched separately; repository scope is configurable in
-Settings.
+Settings. The engine commits organization and credential changes under an account write lock.
+A failed settings write restores the previous Keychain entry. If restoration fails, the error
+reports both failures and the engine drops the cached client. Polls release their account
+read lock before collecting HTTP data and check the organization and client again before
+publishing the result.
 
 Recent `actions/runner` releases (no drafts or pre-releases) are read at most hourly through the
 first github.com organization that can; releases read over a day ago aren't compared. A runner
@@ -145,7 +149,10 @@ script on SSH stdin.
   - The runner group policy is validated before registering.
 - **Hardening:** OpenSSH runs with `StrictHostKeyChecking=yes`, `ForwardAgent=no` and
   `ClearAllForwardings=yes`. Passwords come from the review form, not environment variables,
-  held in a `Transient` whose `Debug` hides the value.
+  held in a `Transient` whose `Debug` hides the value. Systemd installs check sudo before
+  downloading. The worker claims the exact install path through service setup. An ordinary
+  failure before registration cleans up the current attempt's partial extraction. A
+  pre-existing nonempty directory or a configured runner is preserved.
 - **Engine (`engine_desired.rs`):**
   - `desired_refresh`/`desired_doctor`/`desired_logs` are read-only.
   - `desired_review` re-reads one host and returns a `ReviewView`.
