@@ -52,7 +52,8 @@ flowchart TD
 
 ### Implementations with distinct contracts
 
-- The GitHub HTTP client retains last-good observations for monitoring. The desired-state GitHub
+- The engine retains last-good organization observations for monitoring. The GitHub HTTP
+  client owns its conditional response cache and backoff. The desired-state GitHub
   adapter reads through the CLI and validates the runner group before registration. Merging
   them would change authentication, rate-limit and mutation behavior.
 - Scheduled machine polls can coalesce. On-demand HTTP checks wait for the running poll and
@@ -62,9 +63,9 @@ flowchart TD
 - A machine's current UI ID, persistent preferences key and effective SSH target have different
   lifetimes. Replacing a tailnet node preserves inventory history. Changing transport identity
   invalidates prior observations and pending review preconditions.
-- Rust view structs reference feature-owned types, and those features consume the aggregate
-  view. A new crate for every record would preserve those relationships while adding public
-  interfaces. The Cargo dependency direction is desktop → fleet.
+- The aggregate view references tailnet, issue and monitoring records directly. Their collectors
+  and evaluators consume those records. Engine extensions share one state owner. The Cargo
+  dependency direction is desktop → fleet.
 
 ## Decisions and progress
 
@@ -163,10 +164,19 @@ Both batches passed independent review, workspace format, Clippy, Rust tests, ty
     machine reads. The full verification command passed on Rust 1.93, including 331 Rust tests
     and 51 frontend tests.
 
+17. A single account commit coordinates the Keychain, local settings, cached GitHub client
+    and initial observations. Polls resolve credentials under a shared account lock and
+    release it before fetching HTTP data. A settings write failure restores the previous
+    credential. If restoration also fails, the engine reports both failures and evicts the
+    uncertain client. Fake tests cover concurrent adds, successful and failed compensation,
+    caller cancellation after a secret write, stale polls after removal or token rotation,
+    and subsequent retry. The full verification command passed on Rust 1.93 with 337 Rust
+    and 51 frontend tests. These guarantees apply within one running engine. Process death
+    between durable writes would require a cross-store recovery protocol.
+
 ## Work pool
 
 | Status | Finding | Next evidence or decision |
 | --- | --- | --- |
-| Pending product decision | Removing an organization and switching to CLI auth save config before attempting Keychain deletion. A failed delete is logged, while Settings promises deletion. | Decide whether deletion failure should keep the original settings and allow retry, or commit the change and expose a cleanup warning with retry. |
-| Open | Concurrent organization additions can both pass duplicate validation. A failed settings save can also leave a token or cached client ahead of the persisted configuration. | Exercise concurrent same-login adds and failed settings writes with the fake store. Coordinate publication, rollback and retry across the three owners. |
+| Pending product decision | Removing an organization and switching to CLI auth save config before attempting Keychain deletion. A failed delete is logged. Settings describes the Keychain request. | Decide whether deletion failure should keep the original settings and allow retry, or commit the change and expose a cleanup warning with retry. |
 | Pending API decision | The live HTTP adapter and checked-snapshot fallback both discard label type before constructing the public runner view. Two different GitHub responses can therefore yield identical label lists. | Adding a field breaks external Rust struct literals for `GhRunner` and `GithubRunnerFacts`. Choose an opt-in richer projection or an explicitly versioned model change before changing label classification. The current projection preserves display behavior and the CLI, JSON and queue contracts. |

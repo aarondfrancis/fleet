@@ -1,7 +1,7 @@
 //! Engine: owns config, secrets and observations; runs polls; applies user actions.
 //!
-//! Poll methods never hold a lock across an await and never discard the last
-//! good observation on failure — errors are recorded beside it.
+//! Polls retain the last good observation alongside any collection error. GitHub
+//! credential resolution shares an async read guard with other polls, released before HTTP.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -27,13 +27,20 @@ pub enum EngineError {
     Storage(String),
 }
 
-pub struct Engine {
+// Shared with blocking account commits so cancellation of the caller cannot interrupt
+// a credential change between the Keychain, settings file and client publication.
+struct EngineState {
+    org_accounts: Arc<tokio::sync::RwLock<()>>,
     config_path: PathBuf,
     config: RwLock<AppConfig>,
     config_saved: tokio::sync::broadcast::Sender<()>,
     obs: RwLock<Observations>,
     secrets: Arc<dyn SecretStore>,
     github: Mutex<HashMap<String, Arc<GithubClient>>>,
+}
+
+pub struct Engine {
+    state: Arc<EngineState>,
     tailscale_status:
         Box<dyn Fn() -> futures::future::BoxFuture<'static, Result<TailnetSnapshot, String>> + Send + Sync>,
     desired: Mutex<desired::DesiredStore>,
@@ -49,7 +56,7 @@ pub struct Engine {
 impl std::fmt::Debug for Engine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Engine")
-            .field("config_path", &self.config_path)
+            .field("config_path", &self.state.config_path)
             .finish_non_exhaustive()
     }
 }
@@ -78,12 +85,15 @@ impl Engine {
         };
         let monitoring = crate::monitoring::MonitorStore::load(config_path.with_file_name("monitoring.json"));
         Ok(Self {
-            config_path,
-            config: RwLock::new(config),
-            config_saved: tokio::sync::broadcast::channel(16).0,
-            obs: RwLock::new(Observations::default()),
-            secrets,
-            github: Mutex::new(HashMap::new()),
+            state: Arc::new(EngineState {
+                org_accounts: Arc::default(),
+                config_path,
+                config: RwLock::new(config),
+                config_saved: tokio::sync::broadcast::channel(16).0,
+                obs: RwLock::new(Observations::default()),
+                secrets,
+                github: Mutex::new(HashMap::new()),
+            }),
             tailscale_status: Box::new(|| Box::pin(tailscale::status())),
             desired: Mutex::new(desired::DesiredStore::default()),
             desired_changed: tokio::sync::watch::channel(0).0,
@@ -118,11 +128,11 @@ impl Engine {
 
     /// Subscribe to completed settings saves. A lagged consumer can re-read the current config.
     pub fn config_saves(&self) -> tokio::sync::broadcast::Receiver<()> {
-        self.config_saved.subscribe()
+        self.state.config_saved.subscribe()
     }
 
     pub fn config(&self) -> AppConfig {
-        self.config.read_locked().clone()
+        self.state.config.read_locked().clone()
     }
 
     pub fn view(&self) -> FleetView {
@@ -143,25 +153,14 @@ impl Engine {
             return demo::view(now);
         }
         let plan = self.plan_inputs();
-        let mut view = derive_without_issues(&config, &self.obs.read_locked(), &plan, now, DataSource::Live);
+        let mut view = derive_without_issues(&config, &self.state.obs.read_locked(), &plan, now, DataSource::Live);
         view.monitoring.desktop_notifications = config.desktop_notifications;
         view
     }
 
-    fn update_config(&self, f: impl FnOnce(&mut AppConfig)) -> Result<(), EngineError> {
-        let mut config = self.config.write_locked();
-        let mut next = config.clone();
-        f(&mut next);
-        save_json(&self.config_path, &next)?;
-        *config = next;
-        // CLI and test engines may have no settings listeners.
-        let _ = self.config_saved.send(());
-        Ok(())
-    }
-
     pub async fn poll_tailscale(&self) {
         let result = (self.tailscale_status)().await;
-        let mut obs = self.obs.write_locked();
+        let mut obs = self.state.obs.write_locked();
         match result {
             Ok(snap) => {
                 obs.tailscale = Some(Timed::new(Utc::now(), snap));
@@ -176,11 +175,12 @@ impl Engine {
 
     /// Whether a Tailscale status has been read since launch.
     pub fn tailnet_available(&self) -> bool {
-        self.obs.read_locked().tailscale.is_some()
+        self.state.obs.read_locked().tailscale.is_some()
     }
 
     pub fn ignore_peer(&self, node_id: &str) -> Result<(), EngineError> {
         let name = self
+            .state
             .obs
             .read_locked()
             .tailscale
@@ -188,7 +188,7 @@ impl Engine {
             .and_then(|t| t.value.peers.iter().find(|p| p.node_id == node_id))
             .map(|p| p.hostname.clone())
             .unwrap_or_else(|| node_id.to_string());
-        self.update_config(|c| {
+        self.state.update_config(|c| {
             if !c.ignored_peers.iter().any(|i| i.tailscale_node_id == node_id) {
                 c.ignored_peers.push(IgnoredPeer {
                     tailscale_node_id: node_id.to_string(),
@@ -200,15 +200,29 @@ impl Engine {
     }
 
     pub fn unignore_peer(&self, node_id: &str) -> Result<(), EngineError> {
-        self.update_config(|c| c.ignored_peers.retain(|i| i.tailscale_node_id != node_id))
+        self.state
+            .update_config(|c| c.ignored_peers.retain(|i| i.tailscale_node_id != node_id))
     }
 
     pub fn set_local_api(&self, on: bool) -> Result<(), EngineError> {
-        self.update_config(|c| c.local_api = on)
+        self.state.update_config(|c| c.local_api = on)
     }
 
     pub fn set_demo_mode(&self, on: bool) -> Result<(), EngineError> {
-        self.update_config(|c| c.demo_mode = on)
+        self.state.update_config(|c| c.demo_mode = on)
+    }
+}
+
+impl EngineState {
+    fn update_config(&self, f: impl FnOnce(&mut AppConfig)) -> Result<(), EngineError> {
+        let mut config = self.config.write_locked();
+        let mut next = config.clone();
+        f(&mut next);
+        save_json(&self.config_path, &next)?;
+        *config = next;
+        // CLI and test engines may have no settings listeners.
+        let _ = self.config_saved.send(());
+        Ok(())
     }
 }
 

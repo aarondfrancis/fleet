@@ -79,7 +79,7 @@ impl Engine {
             // A previous purge may have failed: do not enable until it is durable.
             monitoring.discard_notifications().map_err(EngineError::Storage)?;
         }
-        self.update_config(|c| c.desktop_notifications = enabled)?;
+        self.state.update_config(|c| c.desktop_notifications = enabled)?;
         if !enabled {
             // The saved preference already disables delivery. Purge failures remain visible
             // in monitoring.storage_error and must be resolved before enabling again.
@@ -134,7 +134,7 @@ mod tests {
     #[test]
     fn startup_monitoring_preserves_outbox_before_discovery() {
         let (dir, engine) = pending_engine();
-        engine.update_config(|c| c.desktop_notifications = true).unwrap();
+        engine.state.update_config(|c| c.desktop_notifications = true).unwrap();
         engine
             .set_inventory_path(Some(dir.path().join("not-yet-available.toml").display().to_string()))
             .unwrap();
@@ -152,7 +152,7 @@ mod tests {
     fn failed_disable_purge_keeps_notifications_disabled_until_durable_reenable() {
         let (dir, engine) = pending_engine();
         // Keep the seeded queue while modeling an enabled preference.
-        engine.update_config(|c| c.desktop_notifications = true).unwrap();
+        engine.state.update_config(|c| c.desktop_notifications = true).unwrap();
         let path = dir.path().join("monitoring.json");
         std::fs::remove_file(&path).unwrap();
         std::fs::create_dir(&path).unwrap();

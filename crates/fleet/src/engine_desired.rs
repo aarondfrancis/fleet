@@ -108,7 +108,7 @@ impl Engine {
 
     pub fn set_inventory_path(&self, path: Option<String>) -> Result<(), EngineError> {
         let path = path.map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
-        self.update_config(|c| c.inventory_path = path)?;
+        self.state.update_config(|c| c.inventory_path = path)?;
         self.desired.locked().forget_inventory();
         self.view_changed();
         Ok(())
@@ -126,6 +126,7 @@ impl Engine {
     fn host_identity_conflict(&self, inventory: &Inventory, host_id: &str) -> Option<String> {
         let ssh_hosts = self.desired.locked().ssh_hosts.clone();
         let peers = self
+            .state
             .obs
             .read_locked()
             .tailscale

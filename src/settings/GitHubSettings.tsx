@@ -113,7 +113,7 @@ function OrgRow({ org, status }: { org: OrgConfig; status?: OrgStatusView }) {
       )}
       {mode === "remove" && (
         <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px]">
-          <span className="text-ink-2">Remove {org.login} and delete its token from the Keychain?</span>
+          <span className="text-ink-2">Remove {org.login} from Runner Dashboard? The app will ask Keychain to delete any stored token for this organization.</span>
           <Button small variant="danger" disabled={save.isPending} onClick={() => save.mutate(() => commands.removeOrg(org.login))}>
             Remove
           </Button>

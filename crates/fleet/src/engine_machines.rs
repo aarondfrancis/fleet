@@ -40,7 +40,7 @@ impl Engine {
             display_name: (!display_name.is_empty()).then(|| display_name.to_string()),
             description: (!description.is_empty()).then(|| description.to_string()),
         };
-        self.update_config(|config| {
+        self.state.update_config(|config| {
             // A peer may have gained an inventory entry since its first label.
             config.machine_preferences.remove(&machine.id);
             if preferences == MachinePreferences::default() {
@@ -116,7 +116,7 @@ impl Engine {
         while let Some((id, target, result)) = reads.next().await {
             let now = Utc::now();
             {
-                let mut observations = self.obs.write_locked();
+                let mut observations = self.state.obs.write_locked();
                 let entry = observations.machines.entry(id).or_insert_with(|| MachineObservation {
                     target: target.clone(),
                     report: None,

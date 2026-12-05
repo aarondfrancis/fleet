@@ -6,10 +6,10 @@ use std::sync::Arc;
 use chrono::Utc;
 use futures::future::join_all;
 
-use super::{Engine, EngineError, SecretStore};
+use super::{Engine, EngineError, EngineState};
 use crate::gh;
 use crate::github::{GithubClient, GithubError};
-use crate::model::{OrgAuth, OrgConfig, OrgObservation, RepoScope, Timed, default_api_base};
+use crate::model::{AppConfig, OrgAuth, OrgConfig, OrgObservation, RepoScope, Timed, default_api_base};
 use crate::sync::{MutexExt, RwLockExt};
 
 /// How often recent `actions/runner` releases are read.
@@ -19,6 +19,8 @@ const RELEASE_CHECK_EVERY: chrono::Duration = chrono::Duration::hours(1);
 enum GithubAuthError {
     #[error("No token in the Keychain for this organization.")]
     MissingToken,
+    #[error("The organization settings changed during the poll.")]
+    SettingsChanged,
     #[error("Couldn't read the GitHub token from the Keychain: {0}")]
     Secret(String),
     #[error("{0}")]
@@ -28,37 +30,109 @@ enum GithubAuthError {
 /// Where one kind of GitHub data, and the latest error fetching it, live in an org's observations.
 type ObservationSlot<T> = fn(&mut OrgObservation) -> (&mut Option<Timed<T>>, &mut Option<Timed<String>>);
 
+impl EngineState {
+    // Account commits exclude credential resolution. Ordinary config reads stay available
+    // while a native credential operation is waiting for the user.
+    fn current_org(&self, key: &str) -> Option<OrgConfig> {
+        self.config
+            .read_locked()
+            .orgs
+            .iter()
+            .find(|o| o.login.to_lowercase() == key)
+            .cloned()
+    }
+
+    fn update_org_observation(&self, key: String, org: &OrgConfig, edit: impl FnOnce(&mut OrgObservation)) {
+        // Scope edits only need the config lock. Hold it until the matching sample is published.
+        let config = self.config.read_locked();
+        if config.orgs.contains(org) {
+            edit(self.obs.write_locked().github.entry(key).or_default());
+        }
+    }
+
+    fn check_org(&self, org: &OrgConfig) -> Result<(), EngineError> {
+        if self
+            .current_org(&org.login.to_lowercase())
+            .is_some_and(|current| current.added_at == org.added_at && current.api_base == org.api_base)
+        {
+            Ok(())
+        } else {
+            Err(EngineError::Invalid(format!(
+                "{} changed while its credential was being checked. Refresh and try again.",
+                org.login
+            )))
+        }
+    }
+
+    fn save_credential(&self, key: &str, token: &str, edit: impl FnOnce(&mut AppConfig)) -> Result<(), EngineError> {
+        let prior = self.secrets.get(key).map_err(EngineError::Storage)?;
+        self.secrets.set(key, token).map_err(EngineError::Storage)?;
+        if let Err(save) = self.update_config(edit) {
+            let restored = match prior {
+                Some(prior) => self.secrets.set(key, &prior),
+                None => self.secrets.delete(key),
+            };
+            if let Err(restore) = restored {
+                self.github.locked().remove(key);
+                let cause = match save {
+                    EngineError::Storage(cause) => cause,
+                    other => other.to_string(),
+                };
+                return Err(EngineError::Storage(format!(
+                    "{cause}. Restoring the previous Keychain state also failed: {restore}. Check the stored credential for {key} before retrying."
+                )));
+            }
+            return Err(save);
+        }
+        Ok(())
+    }
+
+    // The configuration is already committed. Preserve the current best-effort
+    // cleanup contract for removing an account or switching to CLI credentials.
+    fn delete_token(&self, key: &str) {
+        if let Err(e) = self.secrets.delete(key) {
+            tracing::warn!("couldn't delete the stored GitHub token for {key}: {e}");
+        }
+    }
+}
+
 impl Engine {
-    /// Keychain calls can block, so they run off the async runtime.
-    async fn secrets_call<T: Send + 'static>(
+    async fn commit_org(
         &self,
-        call: impl FnOnce(&dyn SecretStore) -> Result<T, String> + Send + 'static,
-    ) -> Result<T, String> {
-        let secrets = self.secrets.clone();
-        tokio::task::spawn_blocking(move || call(secrets.as_ref()))
-            .await
-            .map_err(|e| format!("The Keychain request stopped unexpectedly: {e}"))?
+        commit: impl FnOnce(&EngineState) -> Result<(), EngineError> + Send + 'static,
+    ) -> Result<(), EngineError> {
+        let state = self.state.clone();
+        let guard = state.org_accounts.clone().write_owned().await;
+        tokio::task::spawn_blocking(move || {
+            let _guard = guard;
+            commit(&state)
+        })
+        .await
+        .map_err(|e| EngineError::Storage(format!("The account update stopped unexpectedly: {e}")))?
     }
 
     fn find_org(&self, login: &str) -> Result<OrgConfig, EngineError> {
         let key = login.to_lowercase();
-        self.config()
-            .orgs
-            .into_iter()
-            .find(|o| o.login.to_lowercase() == key)
-            .ok_or_else(|| {
-                EngineError::NotFound(format!(
-                    "{login} isn't an added organization. Add it in Settings ▸ GitHub first."
-                ))
-            })
+        self.state.current_org(&key).ok_or_else(|| {
+            EngineError::NotFound(format!(
+                "{login} isn't an added organization. Add it in Settings ▸ GitHub first."
+            ))
+        })
     }
 
     /// API client for an org, with its token from the Keychain or from `gh`. An expired token is
     /// read again into the same client, so its ETag cache and rate-limit pause survive.
     /// `Err` carries a user-facing reason (no token, gh missing or logged out).
-    async fn github_client(&self, org: &OrgConfig) -> Result<Arc<GithubClient>, GithubAuthError> {
+    async fn github_client(
+        &self,
+        org: &OrgConfig,
+        _account: &tokio::sync::RwLockReadGuard<'_, ()>,
+    ) -> Result<Arc<GithubClient>, GithubAuthError> {
         let key = org.login.to_lowercase();
-        let cached = self.github.locked().get(&key).cloned();
+        if self.state.current_org(&key).as_ref() != Some(org) {
+            return Err(GithubAuthError::SettingsChanged);
+        }
+        let cached = self.state.github.locked().get(&key).cloned();
         if let Some(client) = cached {
             if let Some(request) = client.token_request() {
                 let token = self.org_token(org).await?;
@@ -68,16 +142,18 @@ impl Engine {
         }
         let token = self.org_token(org).await?;
         let client = Arc::new(GithubClient::new(&org.api_base, &token));
-        self.github.locked().insert(key, client.clone());
-        Ok(client)
+        let mut clients = self.state.github.locked();
+        Ok(clients.entry(key).or_insert(client).clone())
     }
 
     async fn org_token(&self, org: &OrgConfig) -> Result<String, GithubAuthError> {
         Ok(match org.auth {
             OrgAuth::Token => {
                 let account = org.login.to_lowercase();
-                self.secrets_call(move |secrets| secrets.get(&account))
+                let secrets = self.state.secrets.clone();
+                tokio::task::spawn_blocking(move || secrets.get(&account))
                     .await
+                    .map_err(|e| GithubAuthError::Secret(format!("The Keychain request stopped unexpectedly: {e}")))?
                     .map_err(GithubAuthError::Secret)?
                     .ok_or(GithubAuthError::MissingToken)?
             }
@@ -111,32 +187,40 @@ impl Engine {
         let orgs = self.config().orgs;
         join_all(orgs.iter().map(|org| async {
             let key = org.login.to_lowercase();
-            let client = match self.github_client(org).await {
+            let account = self.state.org_accounts.read().await;
+            let client = match self.github_client(org, &account).await {
                 Ok(client) => client,
+                Err(GithubAuthError::SettingsChanged) => return,
                 Err(reason) => {
-                    let mut obs = self.obs.write_locked();
-                    let entry = obs.github.entry(key).or_default();
-                    entry.missing_token = matches!(reason, GithubAuthError::MissingToken);
-                    *slot(entry).1 = Some(Timed::new(Utc::now(), reason.to_string()));
+                    self.state.update_org_observation(key, org, |entry| {
+                        entry.missing_token = matches!(reason, GithubAuthError::MissingToken);
+                        *slot(entry).1 = Some(Timed::new(Utc::now(), reason.to_string()));
+                    });
                     return;
                 }
             };
+            drop(account);
             let result = fetch(&client, org).await;
             if result.as_ref().is_err_and(refetch_token_on) {
                 client.expire_token();
             }
-            let mut obs = self.obs.write_locked();
-            let entry = obs.github.entry(key).or_default();
-            entry.missing_token = false;
-            entry.rate_limit = client.rate_limit();
-            let (value, error) = slot(entry);
-            match result {
-                Ok(fetched) => {
-                    *value = Some(Timed::new(Utc::now(), fetched));
-                    *error = None;
-                }
-                Err(e) => *error = Some(Timed::new(Utc::now(), self.github_error_text(org, &e))),
+            let _account = self.state.org_accounts.read().await;
+            let current = self.state.github.locked().get(&key).cloned();
+            if !current.is_some_and(|c| Arc::ptr_eq(&c, &client)) {
+                return;
             }
+            self.state.update_org_observation(key, org, |entry| {
+                entry.missing_token = false;
+                entry.rate_limit = client.rate_limit();
+                let (value, error) = slot(entry);
+                match result {
+                    Ok(fetched) => {
+                        *value = Some(Timed::new(Utc::now(), fetched));
+                        *error = None;
+                    }
+                    Err(e) => *error = Some(Timed::new(Utc::now(), self.github_error_text(org, &e))),
+                }
+            });
         }))
         .await;
     }
@@ -155,10 +239,12 @@ impl Engine {
     }
 
     /// Reads recent `actions/runner` releases at most hourly, through the first github.com
-    /// organization that can. GitHub Enterprise Server organizations are never used.
+    /// organization that can. This public release catalog belongs to the fleet, even if
+    /// the account that fetched it is later removed. Enterprise organizations are never used.
     async fn poll_runner_releases(&self) {
         let now = Utc::now();
         if self
+            .state
             .obs
             .read_locked()
             .runner_releases_checked_at
@@ -175,14 +261,16 @@ impl Engine {
         if orgs.is_empty() {
             return;
         }
-        self.obs.write_locked().runner_releases_checked_at = Some(now);
+        self.state.obs.write_locked().runner_releases_checked_at = Some(now);
         for org in &orgs {
-            let Ok(client) = self.github_client(org).await else {
+            let account = self.state.org_accounts.read().await;
+            let Ok(client) = self.github_client(org, &account).await else {
                 continue;
             };
+            drop(account);
             match client.runner_releases().await {
                 Ok(releases) => {
-                    self.obs.write_locked().runner_releases = Some(Timed::new(now, releases));
+                    self.state.obs.write_locked().runner_releases = Some(Timed::new(now, releases));
                     return;
                 }
                 Err(e) => tracing::warn!("couldn't read the actions/runner releases through {}: {e}", org.login),
@@ -245,20 +333,25 @@ impl Engine {
             .await
             .map_err(|e| EngineError::Invalid(self.github_error_text(&org, &e)))?;
 
-        if auth == OrgAuth::Token {
-            let account = key.clone();
-            self.secrets_call(move |secrets| secrets.set(&account, &token))
-                .await
-                .map_err(EngineError::Storage)?;
-        }
-        self.github.locked().insert(key.clone(), Arc::new(client));
-        self.update_config(|c| c.orgs.push(org))?;
-        let mut obs = self.obs.write_locked();
-        let entry = obs.github.entry(key).or_default();
-        entry.runners = Some(Timed::new(Utc::now(), runners));
-        entry.missing_token = false;
-        entry.error = None;
-        Ok(())
+        self.commit_org(move |state| {
+            if state.current_org(&key).is_some() {
+                return Err(EngineError::Invalid(format!("{login} is already added.")));
+            }
+            let edit = |c: &mut AppConfig| c.orgs.push(org);
+            if auth == OrgAuth::Token {
+                state.save_credential(&key, &token, edit)?;
+            } else {
+                state.update_config(edit)?;
+            }
+            state.github.locked().insert(key.clone(), Arc::new(client));
+            let mut obs = state.obs.write_locked();
+            let entry = obs.github.entry(key).or_default();
+            entry.runners = Some(Timed::new(Utc::now(), runners));
+            entry.missing_token = false;
+            entry.error = None;
+            Ok(())
+        })
+        .await
     }
 
     /// Switches an org to the GitHub CLI login (after checking it works) and
@@ -275,20 +368,24 @@ impl Engine {
             .org_runners(&org.login)
             .await
             .map_err(|e| EngineError::Invalid(self.github_error_text(&org, &e)))?;
-        self.update_config(|c| {
-            if let Some(o) = c.orgs.iter_mut().find(|o| o.login.to_lowercase() == key) {
-                o.auth = OrgAuth::GhCli;
-            }
-        })?;
-        self.delete_token(&key).await;
-        self.github.locked().insert(key, Arc::new(client));
-        Ok(())
+        self.commit_org(move |state| {
+            state.check_org(&org)?;
+            state.update_config(|c| {
+                if let Some(o) = c.orgs.iter_mut().find(|o| o.login.to_lowercase() == key) {
+                    o.auth = OrgAuth::GhCli;
+                }
+            })?;
+            state.delete_token(&key);
+            state.github.locked().insert(key, Arc::new(client));
+            Ok(())
+        })
+        .await
     }
 
     /// Re-reads gh's login on the next poll (after `gh auth refresh` / `login`).
     pub fn reload_gh_credentials(&self) {
         let orgs = self.config().orgs;
-        let cache = self.github.locked();
+        let cache = self.state.github.locked();
         for o in orgs.iter().filter(|o| o.auth == OrgAuth::GhCli) {
             if let Some(client) = cache.get(&o.login.to_lowercase()) {
                 client.expire_token();
@@ -302,22 +399,22 @@ impl Engine {
         let token = token.trim().to_string();
         let client = GithubClient::new(&org.api_base, &token);
         client.org_runners(&org.login).await?;
-        let account = key.clone();
-        self.secrets_call(move |secrets| secrets.set(&account, &token))
-            .await
-            .map_err(EngineError::Storage)?;
-        self.update_config(|c| {
-            if let Some(o) = c.orgs.iter_mut().find(|o| o.login.to_lowercase() == key) {
-                o.auth = OrgAuth::Token;
-            }
-        })?;
-        self.github.locked().insert(key, Arc::new(client));
-        Ok(())
+        self.commit_org(move |state| {
+            state.check_org(&org)?;
+            state.save_credential(&key, &token, |c| {
+                if let Some(o) = c.orgs.iter_mut().find(|o| o.login.to_lowercase() == key) {
+                    o.auth = OrgAuth::Token;
+                }
+            })?;
+            state.github.locked().insert(key, Arc::new(client));
+            Ok(())
+        })
+        .await
     }
 
     pub fn set_org_scope(&self, login: &str, scope: RepoScope) -> Result<(), EngineError> {
         let key = login.to_lowercase();
-        self.update_config(|c| {
+        self.state.update_config(|c| {
             if let Some(o) = c.orgs.iter_mut().find(|o| o.login.to_lowercase() == key) {
                 o.repo_scope = scope;
             }
@@ -326,79 +423,17 @@ impl Engine {
 
     pub async fn remove_org(&self, login: &str) -> Result<(), EngineError> {
         let key = login.to_lowercase();
-        self.update_config(|c| c.orgs.retain(|o| o.login.to_lowercase() != key))?;
-        self.delete_token(&key).await;
-        self.github.locked().remove(&key);
-        self.obs.write_locked().github.remove(&key);
-        Ok(())
-    }
-
-    /// The org no longer uses a stored token, so a failed delete only leaves an unused Keychain item.
-    async fn delete_token(&self, key: &str) {
-        let account = key.to_string();
-        if let Err(e) = self.secrets_call(move |secrets| secrets.delete(&account)).await {
-            tracing::warn!("couldn't delete the stored GitHub token for {key}: {e}");
-        }
+        self.commit_org(move |state| {
+            state.update_config(|c| c.orgs.retain(|o| o.login.to_lowercase() != key))?;
+            state.delete_token(&key);
+            state.github.locked().remove(&key);
+            state.obs.write_locked().github.remove(&key);
+            Ok(())
+        })
+        .await
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::Mutex;
-
-    use axum::http::{HeaderMap, StatusCode};
-    use axum::response::IntoResponse;
-    use axum::routing::get;
-    use axum::{Json, Router};
-    use serde_json::json;
-
-    use super::*;
-    use crate::engine::MemorySecrets;
-    use crate::test_server::serve;
-
-    #[tokio::test]
-    async fn rejected_token_is_read_again_into_the_same_etag_cache() {
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let log = seen.clone();
-        let router = Router::new().route(
-            "/orgs/{org}/actions/runners",
-            get(move |headers: HeaderMap| {
-                let header = |name: &str| headers.get(name).map(|v| v.to_str().unwrap().to_string());
-                let request = (header("authorization"), header("if-none-match"));
-                log.locked().push(request.clone());
-                async move {
-                    match (request.0.as_deref(), request.1.as_deref()) {
-                        (Some("Bearer old"), None) => {
-                            ([("etag", "\"v1\"")], Json(json!({"total_count": 0, "runners": []}))).into_response()
-                        }
-                        (Some("Bearer new"), Some("\"v1\"")) => StatusCode::NOT_MODIFIED.into_response(),
-                        _ => StatusCode::UNAUTHORIZED.into_response(),
-                    }
-                }
-            }),
-        );
-        let base = serve(router).await;
-        let dir = tempfile::tempdir().unwrap();
-        let secrets = Arc::new(MemorySecrets::default());
-        let engine = Engine::load(dir.path().join("config.json"), secrets.clone()).unwrap();
-        engine
-            .add_org("acme", OrgAuth::Token, Some("old"), RepoScope::None, Some(base))
-            .await
-            .unwrap();
-        // The token is replaced in the Keychain; GitHub now rejects the old one.
-        secrets.set("acme", "new").unwrap();
-        engine.poll_github_runners().await;
-        engine.poll_github_runners().await;
-        let etag = Some("\"v1\"".to_string());
-        let bearer = |token: &str| Some(format!("Bearer {token}"));
-        assert_eq!(
-            *seen.locked(),
-            vec![
-                (bearer("old"), None),
-                (bearer("old"), etag.clone()),
-                (bearer("new"), etag),
-            ]
-        );
-        assert_eq!(engine.view().orgs[0].error, None);
-    }
-}
+#[path = "engine_orgs_tests.rs"]
+mod tests;
