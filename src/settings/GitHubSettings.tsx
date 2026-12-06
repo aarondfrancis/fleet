@@ -5,35 +5,58 @@ import type { OrgConfig } from "../bindings/OrgConfig";
 import type { OrgStatusView } from "../bindings/OrgStatusView";
 import type { RepoScope } from "../bindings/RepoScope";
 import { Button, Card, ErrorText, Pill, TimeAgo } from "../components/ui";
+import { Icon } from "../components/icons";
 import { CopyValue } from "../components/CopyValue";
 import { commands, isTauri } from "../lib/tauri";
 
 export function GitHubSettings({ orgs, status }: { orgs: OrgConfig[]; status: OrgStatusView[] }) {
+  const [adding, setAdding] = useState(false);
   const statusFor = (login: string) => status.find((o) => o.login.toLowerCase() === login.toLowerCase());
   return (
-    <>
-      <h2 className="text-[13px] font-semibold">GitHub organizations</h2>
-      <p className="mt-1 text-[12px] text-ink-2">
-        Read-only. Tokens are stored in your macOS Keychain and never sent to runner machines.
-      </p>
-      <div className="mt-3 space-y-2">
+    <section>
+      <div className="mb-2 flex flex-wrap items-end justify-between gap-3 px-1">
+        <div>
+          <h2 className="text-[13px] font-semibold text-ink">Organizations</h2>
+          <p className="mt-0.5 text-[12px] text-ink-2">
+            Runner Dashboard reads jobs and runners. It never writes to GitHub.
+          </p>
+        </div>
+        {!adding && (
+          <Button small onClick={() => setAdding(true)} disabled={!isTauri}>
+            <Icon name="plus" size={12} />
+            Add organization…
+          </Button>
+        )}
+      </div>
+
+      <div className="space-y-3">
         {orgs.map((o) => (
           <OrgRow key={o.login} org={o} status={statusFor(o.login)} />
         ))}
+        {orgs.length === 0 && !adding && (
+          <Card className="px-4 py-3 text-[12.5px] text-ink-2">
+            No GitHub organizations connected yet.
+          </Card>
+        )}
+        {adding && <AddOrg close={() => setAdding(false)} />}
       </div>
-      <AddOrg />
-    </>
+
+      <p className="mt-2.5 flex items-center gap-1.5 px-1 text-[11.5px] text-ink-3">
+        <Icon name="lock" size={12} />
+        <span>Tokens are stored in your macOS Keychain and never sent to runner machines.</span>
+      </p>
+    </section>
   );
 }
 
 function scopeText(s: RepoScope): string {
   switch (s.kind) {
     case "recent":
-      return `${s.maxRepos} most recently active repositories`;
+      return `${s.maxRepos} most recently active`;
     case "selected":
-      return s.repos.length ? s.repos.join(", ") : "no repositories";
+      return s.repos.length ? s.repos.join(", ") : "No repositories";
     case "none":
-      return "runner status only (no job scan)";
+      return "Runner status only";
   }
 }
 
@@ -55,74 +78,132 @@ function OrgRow({ org, status }: { org: OrgConfig; status?: OrgStatusView }) {
     setMode(next);
   };
 
+  const rl = status?.rateLimit;
+  const rlPct = rl && rl.limit > 0 ? Math.max(0, Math.min(100, (rl.remaining / rl.limit) * 100)) : null;
+
   return (
-    <Card className="px-4 py-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <CopyValue value={org.login} label="Organization" className="font-medium" truncate />
-        {status?.error ? <Pill tone="bad">Error</Pill> : status?.runnersAsOf ? <Pill tone="ok">Connected</Pill> : <Pill tone="muted">Pending</Pill>}
-        <div className="ml-auto flex flex-wrap gap-1">
-          {org.auth === "token" ? (
-            <Button small variant="ghost" disabled={save.isPending} onClick={() => save.mutate(() => commands.useGhForOrg(org.login))}>
-              Use gh login
-            </Button>
-          ) : null}
-          <Button small variant="ghost" onClick={() => show("token")}>
-            {org.auth === "token" ? "Token…" : "Use a token…"}
-          </Button>
-          <Button small variant="ghost" onClick={() => show("scope")}>
-            Scope…
-          </Button>
-          <Button small variant="ghost" onClick={() => show("remove")}>
-            Remove…
-          </Button>
+    <Card className="divide-y divide-line overflow-hidden">
+      {/* Row 1: Org identity + status */}
+      <div className="flex items-center justify-between gap-4 px-3.5 py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-[7px] bg-ink text-[13px] font-semibold text-bg">
+            {org.login.slice(0, 1).toUpperCase()}
+          </span>
+          <div className="min-w-0">
+            <CopyValue value={org.login} label="Organization" className="text-[13px] font-semibold text-ink" truncate />
+            <div className="text-[11.5px] text-ink-3">
+              {status?.runnersAsOf ? <>Runners checked <TimeAgo iso={status.runnersAsOf} /></> : "Waiting for first check"}
+            </div>
+          </div>
         </div>
+        {status?.error ? <Pill tone="bad">Error</Pill> : status?.runnersAsOf ? <Pill tone="ok">Connected</Pill> : <Pill tone="muted">Pending</Pill>}
       </div>
-      <div className="mt-1 break-words text-[11.5px] text-ink-2">
-        {org.auth === "ghCli" ? "Signed in with the GitHub CLI (gh)" : "Token in Keychain"} · Jobs: {scopeText(org.repoScope)}
-        {status?.runnersAsOf && <> · runners checked <TimeAgo iso={status.runnersAsOf} /></>}
-        {status?.rateLimit && ` · API ${status.rateLimit.remaining}/${status.rateLimit.limit} left`}
-      </div>
-      {status?.error && <div className="mt-1 break-words text-[11.5px] text-bad selectable">{status.error}</div>}
-      {status?.jobsTruncated && (
-        <div className="mt-1 text-[11.5px] text-warn">Some repositories couldn't be scanned for jobs (no access, or over the 50 repo cap).</div>
+
+      {/* Error / truncated notices */}
+      {(status?.error || status?.jobsTruncated) && (
+        <div className="space-y-1 px-3.5 py-2.5 text-[11.5px]">
+          {status.error && <div className="break-words text-bad selectable">{status.error}</div>}
+          {status.jobsTruncated && (
+            <div className="text-warn">Some repositories couldn't be scanned for jobs (no access, or over the 50 repo cap).</div>
+          )}
+        </div>
       )}
 
-      {mode === "token" && (
-        <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); save.mutate(() => commands.updateOrgToken(org.login, token)); }}>
-          <input className="input min-w-0 flex-1" type="password" placeholder="New token" value={token} onChange={(e) => setToken(e.target.value)} autoFocus />
-          <Button type="submit" variant="primary" disabled={!token || save.isPending}>
-            {save.isPending ? "Checking…" : "Save"}
-          </Button>
-          <Button variant="ghost" onClick={() => show("view")}>
-            Cancel
-          </Button>
-        </form>
-      )}
-      {mode === "scope" && (
-        <form className="mt-3" onSubmit={(e) => { e.preventDefault(); save.mutate(() => commands.setOrgScope(org.login, scope)); }}>
-          <ScopePicker value={scope} onChange={setScope} />
-          <div className="mt-2 flex gap-2">
-            <Button type="submit" variant="primary" disabled={save.isPending}>
-              Save
-            </Button>
-            <Button variant="ghost" onClick={() => show("view")}>
-              Cancel
+      {/* Row 2: Sign-in method */}
+      <div className="px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[13px] text-ink">{org.auth === "ghCli" ? "Signed in with GitHub CLI" : "Token in macOS Keychain"}</div>
+            <div className="mt-0.5 text-[11.5px] text-ink-3">
+              {org.auth === "ghCli" ? <>Uses the <span className="font-mono text-[11px]">gh</span> login on this Mac</> : "Fine-grained personal access token"}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {org.auth === "token" && (
+              <Button small disabled={save.isPending} onClick={() => save.mutate(() => commands.useGhForOrg(org.login))}>
+                Use gh login
+              </Button>
+            )}
+            <Button small onClick={() => show(mode === "token" ? "view" : "token")}>
+              {org.auth === "token" ? "Update token…" : "Use a token instead…"}
             </Button>
           </div>
-        </form>
-      )}
-      {mode === "remove" && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px]">
-          <span className="text-ink-2">Remove {org.login} from Runner Dashboard? The app will ask Keychain to delete any stored token for this organization.</span>
-          <Button small variant="danger" disabled={save.isPending} onClick={() => save.mutate(() => commands.removeOrg(org.login))}>
-            Remove
-          </Button>
-          <Button small variant="ghost" onClick={() => show("view")}>
-            Cancel
-          </Button>
+        </div>
+        {mode === "token" && (
+          <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); save.mutate(() => commands.updateOrgToken(org.login, token)); }}>
+            <input className="input min-w-0 flex-1" type="password" placeholder="New token" value={token} onChange={(e) => setToken(e.target.value)} autoFocus />
+            <Button small type="submit" variant="primary" disabled={!token || save.isPending}>
+              {save.isPending ? "Checking…" : "Save"}
+            </Button>
+            <Button small variant="ghost" onClick={() => show("view")}>Cancel</Button>
+          </form>
+        )}
+      </div>
+
+      {/* Row 3: Repositories watched for jobs */}
+      <div className="px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[13px] text-ink">Repositories watched for jobs</div>
+            <div className="mt-0.5 text-[11.5px] text-ink-3">Runners are listed for the whole organization</div>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <span className="text-[12.5px] text-ink-2">{scopeText(org.repoScope)}</span>
+            <Button small onClick={() => show(mode === "scope" ? "view" : "scope")}>Change…</Button>
+          </div>
+        </div>
+        {mode === "scope" && (
+          <form className="mt-3" onSubmit={(e) => { e.preventDefault(); save.mutate(() => commands.setOrgScope(org.login, scope)); }}>
+            <ScopePicker value={scope} onChange={setScope} />
+            <div className="mt-2.5 flex gap-2">
+              <Button small type="submit" variant="primary" disabled={save.isPending}>Save</Button>
+              <Button small variant="ghost" onClick={() => show("view")}>Cancel</Button>
+            </div>
+          </form>
+        )}
+      </div>
+
+      {/* Row 4: API rate limit */}
+      {rl && rlPct != null && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5">
+          <div>
+            <div className="text-[13px] text-ink">API rate limit</div>
+            <div className="mt-0.5 text-[11.5px] text-ink-3">Resets every hour</div>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <div className="h-[5px] w-[110px] overflow-hidden rounded-full bg-sunken">
+              <div
+                className="h-full rounded-full"
+                style={{ width: `${rlPct}%`, background: rlPct < 15 ? "var(--bad)" : rlPct < 30 ? "var(--warn)" : "var(--ok)" }}
+              />
+            </div>
+            <span className="text-[12.5px] text-ink-2 tabular">
+              {rl.remaining.toLocaleString()} of {rl.limit.toLocaleString()} left
+            </span>
+          </div>
         </div>
       )}
-      {save.isError && <ErrorText error={save.error} className="mt-2" />}
+
+      {/* Row 5: Remove footer */}
+      <div className="bg-sunken/35 px-3.5 py-2.5">
+        {mode === "remove" ? (
+          <div className="flex flex-wrap items-center gap-2 text-[12px]">
+            <span className="min-w-0 flex-1 text-ink-2">Remove {org.login}? Any stored Keychain token will be deleted.</span>
+            <Button small variant="danger" disabled={save.isPending} onClick={() => save.mutate(() => commands.removeOrg(org.login))}>
+              Remove
+            </Button>
+            <Button small variant="ghost" onClick={() => show("view")}>Cancel</Button>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[11.5px] text-ink-3">Removing stops monitoring and deletes its token from the Keychain</span>
+            <button type="button" className="shrink-0 text-[12.5px] text-bad hover:underline" onClick={() => show("remove")}>
+              Remove organization…
+            </button>
+          </div>
+        )}
+        {save.isError && <ErrorText error={save.error} className="mt-2" />}
+      </div>
     </Card>
   );
 }
@@ -211,8 +292,7 @@ function GhStatusLine() {
   );
 }
 
-function AddOrg() {
-  const [open, setOpen] = useState(false);
+function AddOrg({ close }: { close: () => void }) {
   const [login, setLogin] = useState("");
   const [auth, setAuth] = useState<OrgAuth>("ghCli");
   const [token, setToken] = useState("");
@@ -220,23 +300,14 @@ function AddOrg() {
   const add = useMutation({
     mutationFn: () => commands.addOrg(login, auth, auth === "token" ? token : null, scope),
     onSuccess: () => {
-      setOpen(false);
       setLogin("");
       setToken("");
+      close();
     },
   });
 
-  if (!open) {
-    return (
-      <div className="mt-2">
-        <Button onClick={() => setOpen(true)} disabled={!isTauri}>
-          Add organization…
-        </Button>
-      </div>
-    );
-  }
   return (
-    <Card className="mt-2 px-4 py-3.5">
+    <Card className="px-4 py-3.5">
       <form
         className="space-y-3"
         onSubmit={(e) => {
@@ -273,12 +344,10 @@ function AddOrg() {
           <ScopePicker value={scope} onChange={setScope} />
         </Field>
         <div className="flex items-center gap-2">
-          <Button type="submit" variant="primary" disabled={!login || (auth === "token" && !token) || add.isPending}>
+          <Button small type="submit" variant="primary" disabled={!login || (auth === "token" && !token) || add.isPending}>
             {add.isPending ? "Checking access…" : "Add"}
           </Button>
-          <Button variant="ghost" onClick={() => setOpen(false)}>
-            Cancel
-          </Button>
+          <Button small variant="ghost" onClick={close}>Cancel</Button>
         </div>
         {add.isError && <ErrorText error={add.error} />}
       </form>

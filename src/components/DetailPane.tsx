@@ -11,7 +11,7 @@ import { Overview } from "./details/Overview";
 import { QueueDetail } from "./details/QueueDetail";
 import { RunnerDetail } from "./details/RunnerDetail";
 import { Icon } from "./icons";
-import { Button, ErrorText, TimeAgo } from "./ui";
+import { Button, ErrorText, StatusDot, TimeAgo } from "./ui";
 
 export function DetailPane({ view, selection }: { view: FleetView; selection: Selection }) {
   const select = useUi((s) => s.select);
@@ -29,8 +29,8 @@ export function DetailPane({ view, selection }: { view: FleetView; selection: Se
     },
   });
   const checking = view.plan.refreshing || check.isPending;
-  const crumbs: { label: string; selection?: Selection }[] = [{ label: "Fleet", selection: { kind: "overview" } }];
-  if (selection.kind === "overview") crumbs.push({ label: "Fleet overview" });
+  const onCheck = () => check.mutate();
+  const crumbs: { label: string; selection?: Selection }[] = [{ label: "Overview", selection: { kind: "overview" } }];
   if (selection.kind === "queue") crumbs.push({ label: "Queued jobs" });
   if (selection.kind === "ignored") crumbs.push({ label: "Ignored machines" });
   if (machine) crumbs.push({ label: machine.displayName, selection: { kind: "machine", id: machine.id } });
@@ -40,20 +40,23 @@ export function DetailPane({ view, selection }: { view: FleetView; selection: Se
   switch (selection.kind) {
     case "overview": body = <Overview view={view} />; break;
     case "queue": body = <QueueDetail view={view} />; break;
-    case "machine": body = machine ? <MachineDetail machine={machine} view={view} /> : null; break;
-    case "runner": body = runner ? <RunnerDetail runner={runner} view={view} /> : null; break;
+    case "machine": body = machine ? <MachineDetail machine={machine} view={view} onCheck={onCheck} checking={checking} /> : null; break;
+    case "runner": body = runner ? <RunnerDetail runner={runner} view={view} onCheck={onCheck} checking={checking} /> : null; break;
     case "ignored": body = <IgnoredDetail view={view} />; break;
   }
 
+  const headerHasCheck = selection.kind !== "machine" && selection.kind !== "runner";
+  const fullBleed = selection.kind === "overview" || selection.kind === "runner";
+
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-bg">
-      <header data-tauri-drag-region="deep" className="flex h-[52px] shrink-0 items-center gap-2 border-b border-line px-4 xl:px-6">
+      <header data-tauri-drag-region="deep" className="flex h-[52px] shrink-0 items-center gap-3 border-b border-line px-4 xl:px-6">
         <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
-          <ol className="flex min-w-0 items-center gap-1 text-[13px]">
+          <ol className="flex min-w-0 items-center gap-1.5 text-[13px]">
             {crumbs.map((crumb, i) => {
               const target = i < crumbs.length - 1 ? crumb.selection : undefined;
-              return <li key={crumb.selection ? selectionId(crumb.selection) : "current"} className="flex min-w-0 items-center gap-1">
-                {i > 0 && <span className="shrink-0 text-ink-3"><Icon name="chevron" size={13} /></span>}
+              return <li key={crumb.selection ? selectionId(crumb.selection) : "current"} className="flex min-w-0 items-center gap-1.5">
+                {i > 0 && <span className="shrink-0 text-ink-3"><Icon name="chevron" size={12} /></span>}
                 {target
                   ? <button className="truncate text-ink-2 hover:text-ink" onClick={() => select(target)}>{crumb.label}</button>
                   : <span className="truncate font-medium" aria-current={i === crumbs.length - 1 ? "page" : undefined} title={crumb.label}>{crumb.label}</span>}
@@ -61,17 +64,23 @@ export function DetailPane({ view, selection }: { view: FleetView; selection: Se
             })}
           </ol>
         </nav>
-        <span className="hidden shrink-0 text-[12px] text-ink-2 tabular lg:inline" title={new Date(view.generatedAt).toLocaleString()}>
+        <span className="hidden shrink-0 items-center gap-1.5 text-[12px] text-ink-2 tabular lg:inline-flex" title={new Date(view.generatedAt).toLocaleString()}>
+          <StatusDot tone={view.source === "demo" ? "warn" : "ok"} size={6} />
           {view.source === "demo" ? "Demo data" : <>Updated <TimeAgo iso={view.generatedAt} /></>}
         </span>
-        <Button small variant="primary" disabled={!isLive(view) || checking} onClick={() => check.mutate()}>
-          {checking ? "Checking…" : "Check now"}
-        </Button>
+        {headerHasCheck && (
+          <Button small disabled={!isLive(view) || checking} onClick={onCheck}>
+            <Icon name="refresh" size={13} />
+            {checking ? "Checking…" : "Check now"}
+          </Button>
+        )}
       </header>
       {check.isError && <div className="border-b border-line px-6 py-2"><ErrorText error={check.error} /></div>}
       {view.source === "demo" && <DemoBanner />}
-      <div ref={scrollRef} className="scroll min-h-0 flex-1">
-        <div key={current} className="mx-auto w-full max-w-[1200px] px-6 py-8 xl:px-8">{body}</div>
+      <div ref={scrollRef} className={fullBleed ? "min-h-0 flex-1 overflow-hidden" : "scroll min-h-0 flex-1"}>
+        {fullBleed
+          ? <div key={current} className="h-full">{body}</div>
+          : <div key={current} className={`mx-auto w-full px-5 py-5 xl:px-6 ${selection.kind === "machine" ? "max-w-[1520px]" : "max-w-[1200px]"}`}>{body}</div>}
       </div>
     </main>
   );

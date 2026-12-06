@@ -1,14 +1,14 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FleetView } from "../bindings/FleetView";
 import type { MachineView } from "../bindings/MachineView";
 import type { RunnerView } from "../bindings/RunnerView";
 import { formatClock } from "../lib/format";
 import { selectionId, type Selection } from "../lib/nav";
-import { allMachines } from "../lib/fleet";
+import { diagnosticWarnings } from "../lib/diagnostics";
 import { machineNeedsChanges, runnerNeedsChanges } from "../lib/desired";
-import { busySince, hasWarning, machineDot, machineStatus, machineSummary, machineTooltip, runnerStatus, tailnetState } from "../lib/status";
+import { activityCounts, busySince, hasWarning, machineDot, machineStatus, machineTooltip, runnerStatus, tailnetState } from "../lib/status";
 import { emitEvent } from "../lib/tauri";
-import { useUi } from "../store";
+import { DEFAULT_SIDEBAR_WIDTH, useUi } from "../store";
 import { Icon } from "./icons";
 import { Elapsed, EmptyLine, StatusDot, TimeAgo } from "./ui";
 
@@ -19,43 +19,78 @@ export function Sidebar({ view, filtered, selection }: { view: FleetView; filter
   const setOpen = useUi((s) => s.setOpen);
   const query = useUi((s) => s.query);
   const setQuery = useUi((s) => s.setQuery);
+  const sidebarWidth = useUi((s) => s.sidebarWidth);
+  const setSidebarWidth = useUi((s) => s.setSidebarWidth);
+  const [resizing, setResizing] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const selectedId = selectionId(selection);
   const searching = !!query.trim();
   const orgs = view.orgs.map((o) => o.login).join(", ") || view.plan.organization?.name;
   const isSelected = (sel: Selection) => selectionId(sel) === selectedId;
 
+  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = sidebarWidth;
+    setResizing(true);
+    const onMove = (ev: PointerEvent) => setSidebarWidth(startWidth + (ev.clientX - startX));
+    const onUp = () => {
+      setResizing(false);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
+
   useEffect(() => {
     scrollRef.current?.querySelector(`[data-nav="${CSS.escape(selectedId)}"]`)?.scrollIntoView({ block: "nearest" });
   }, [selectedId]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
-    <aside aria-label="Fleet navigation" className="flex h-full w-[256px] shrink-0 flex-col border-r border-line bg-sidebar">
+    <aside aria-label="Fleet navigation" style={{ width: sidebarWidth }} className="relative flex h-full shrink-0 flex-col border-r border-line bg-sidebar">
       <div data-tauri-drag-region="deep" className="flex h-[52px] shrink-0 items-center gap-2 border-b border-line pr-3 pl-[92px]">
         <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-ink text-bg"><Icon name="server" /></span>
         <div className="min-w-0 leading-tight">
-          <div className="text-[13px] font-semibold">Runner Dashboard</div>
+          <div className="truncate text-[13px] font-semibold">Runner Dashboard</div>
           <div className="mt-0.5 truncate text-[11px] text-ink-2" title={orgs}>{orgs ? `${orgs} · self-hosted` : "Self-hosted runners"}</div>
         </div>
       </div>
-      <nav className="space-y-0.5 p-2" aria-label="Overview">
-        <Row sel={{ kind: "overview" }} selected={isSelected({ kind: "overview" })} icon={<Icon name="grid" size={16} />} label="Fleet overview" trailing={allMachines(view).length} />
-        <Row sel={{ kind: "queue" }} selected={isSelected({ kind: "queue" })} icon={<Icon name="queue" size={16} />} label="Queued jobs" trailing={view.queue.jobs.length} />
-      </nav>
-      <div className="px-2 pb-2">
+      <div className="px-2 pt-2 pb-1">
         <label className="relative block">
-          <span className="sr-only">Filter</span>
-          <span className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-ink-2"><Icon name="search" /></span>
+          <span className="sr-only">Find a machine or runner</span>
+          <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3"><Icon name="search" size={13} /></span>
           <input
-            className="input !pl-7 !pr-7 text-[13px]"
-            placeholder="Filter"
+            ref={searchRef}
+            className="input !h-[28px] !rounded-[7px] !pl-7 !pr-9 text-[12px] shadow-2xs"
+            placeholder="Find a machine or runner"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); e.currentTarget.blur(); } }}
           />
+          {!query && <kbd className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 rounded-[4px] border border-line bg-sidebar px-1 font-sans text-[10px] font-medium text-ink-3">⌘K</kbd>}
         </label>
-        {query && <button aria-label="Clear filter" className="float-right relative -mt-7 flex h-7 w-7 items-center justify-center text-ink-2 hover:text-ink" onClick={() => setQuery("")}><Icon name="x" size={12} /></button>}
+        {query && <button aria-label="Clear filter" className="float-right relative -mt-[28px] flex h-[28px] w-7 items-center justify-center text-ink-2 hover:text-ink" onClick={() => setQuery("")}><Icon name="x" size={12} /></button>}
       </div>
+      <nav className="space-y-0.5 px-2 py-0.5" aria-label="Overview">
+        <Row sel={{ kind: "overview" }} selected={isSelected({ kind: "overview" })} icon={<Icon name="grid" size={15} />} label="Overview" trailing={view.monitoring.alerts.length > 0 ? <span className="rounded-full bg-warn/15 px-1.5 py-px text-[11px] font-medium text-warn">{view.monitoring.alerts.length}</span> : undefined} />
+        <Row sel={{ kind: "queue" }} selected={isSelected({ kind: "queue" })} icon={<Icon name="queue" size={15} />} label="Queued jobs" trailing={view.queue.jobs.length} />
+      </nav>
       <nav ref={scrollRef} className="scroll min-h-0 flex-1 px-2 pb-2" aria-label="Machines and runners">
         <Heading title="Machines" count={filtered.machines.length} />
         {view.machines.length === 0 && !searching && <EmptyLine>{view.tailnet.available ? "Add runner machines to the inventory to see them here." : tailnetState(view.tailnet).text}</EmptyLine>}
@@ -76,24 +111,44 @@ export function Sidebar({ view, filtered, selection }: { view: FleetView; filter
         {searching && !filtered.machines.length && !filtered.otherMachines.length && !filtered.unmatchedRunners.length && !filtered.ignored.length && <EmptyLine>No machines or runners match “{query}”.</EmptyLine>}
       </nav>
       <Footer view={view} />
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize sidebar"
+        title="Drag to resize sidebar (double-click to reset)"
+        onPointerDown={startResize}
+        onDoubleClick={() => setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)}
+        className="resize-handle group absolute top-0 -right-[3px] bottom-0 z-10 w-[6px]"
+      >
+        <div className={`mx-auto h-full w-[2px] transition-colors ${resizing ? "bg-accent" : "bg-transparent group-hover:bg-accent/60"}`} />
+      </div>
     </aside>
   );
 }
 
 function MachineRows({ m, open, searching, isSelected }: { m: MachineView; open: boolean; searching: boolean; isSelected: (sel: Selection) => boolean }) {
   const toggle = useUi((s) => s.toggleCollapsed);
-  const dot = machineDot(m);
+  const baseDot = machineDot(m);
+  const hasAlert = m.monitoring.alerts.length > 0 || m.connection.kind === "offline" || m.connection.kind === "error";
+  const hasWarn = diagnosticWarnings(m).length > 0 || machineNeedsChanges(m) || m.connection.kind === "stale";
+  const dot = hasAlert ? { tone: "bad" as const, hollow: baseDot.hollow }
+    : hasWarn && baseDot.tone === "ok" ? { tone: "warn" as const, hollow: baseDot.hollow }
+    : baseDot;
+  const total = m.runners.length;
+  const counts = activityCounts(m.runners);
+  const online = counts.busy + counts.idle;
+  const countLabel = total === 0 ? machineStatus(m.connection).label
+    : online < total ? `${online}/${total}` : `${total}`;
   const sel: Selection = { kind: "machine", id: m.id };
   return (
     <div>
       <Row
         sel={sel}
         selected={isSelected(sel)}
-        icon={<StatusDot tone={dot.tone} hollow={dot.hollow} />}
+        icon={<StatusDot tone={dot.tone} hollow={dot.hollow} size={7} />}
         label={m.displayName}
         title={machineTooltip(m)}
-        trailing={machineSummary(m)}
-        warn={machineNeedsChanges(m)}
+        trailing={countLabel}
         disclosure={m.runners.length ? { open, onToggle: () => { if (!searching) toggle(m.id); } } : undefined}
       />
       {open && m.runners.map((r) => <RunnerRow key={r.key} r={r} isSelected={isSelected} nested />)}
@@ -129,13 +184,13 @@ function Row({ sel, selected, icon, label, trailing, indent, warn, disclosure, t
 }) {
   const select = useUi((s) => s.select);
   return (
-    <div className={`group flex rounded-md ${indent ? "ml-5 h-6" : "h-7"} ${selected ? "bg-selected" : "hover:bg-hover"}`}>
-      {disclosure && <button type="button" aria-label={`${disclosure.open ? "Collapse" : "Expand"} ${label}`} aria-expanded={disclosure.open} onClick={disclosure.onToggle} className="flex w-6 shrink-0 items-center justify-center text-ink-2">
-        <span style={{ transform: disclosure.open ? "rotate(90deg)" : undefined, transition: "transform 120ms" }}><Icon name="chevron" size={13} /></span>
+    <div className={`group flex rounded-md ${indent ? "ml-4 h-[22px]" : "h-[26px]"} ${selected ? "bg-selected" : "hover:bg-hover"}`}>
+      {disclosure && <button type="button" aria-label={`${disclosure.open ? "Collapse" : "Expand"} ${label}`} aria-expanded={disclosure.open} onClick={disclosure.onToggle} className="flex w-5 shrink-0 items-center justify-center text-ink-2">
+        <span style={{ transform: disclosure.open ? "rotate(90deg)" : undefined, transition: "transform 120ms" }}><Icon name="chevron" size={12} /></span>
       </button>}
-      <button data-nav={selectionId(sel)} type="button" title={title} aria-current={selected ? "page" : undefined} onClick={() => select(sel)} className={`flex min-w-0 flex-1 items-center gap-2 pr-2 text-left ${disclosure ? "" : "pl-2"} ${selected ? "font-medium" : ""}`}>
+      <button data-nav={selectionId(sel)} type="button" title={title} aria-current={selected ? "page" : undefined} onClick={() => select(sel)} className={`flex min-w-0 flex-1 items-center gap-1.5 pr-2 text-left ${disclosure ? "" : "pl-2"} ${selected ? "font-medium" : ""}`}>
         {icon && <span className="flex size-4 shrink-0 items-center justify-center text-ink-2">{icon}</span>}
-        <span className={`min-w-0 flex-1 truncate ${sel.kind === "runner" ? "text-[12px]" : "text-[13px]"}`}>{label}</span>
+        <span className={`min-w-0 flex-1 truncate ${sel.kind === "runner" ? "text-[11.5px]" : "text-[12.5px]"}`}>{label}</span>
         {warn && <span className="text-warn" title="Needs attention"><Icon name="alert" size={12} /></span>}
         {trailing != null && <span className="shrink-0 text-[11px] text-ink-2 tabular">{trailing}</span>}
       </button>
@@ -145,7 +200,7 @@ function Row({ sel, selected, icon, label, trailing, indent, warn, disclosure, t
 
 function Heading({ title, count, open, onToggle }: { title: string; count: number; open?: boolean; onToggle?: () => void }) {
   const content = <><span className="truncate">{title}</span><span className="ml-auto tabular">{count}</span>{onToggle && <span style={{ transform: open ? "rotate(90deg)" : undefined }}><Icon name="chevron" size={12} /></span>}</>;
-  const className = "mt-2 flex h-7 w-full items-center gap-2 px-2 text-left text-[11px] font-medium tracking-wide text-ink-2 uppercase";
+  const className = "mt-1.5 flex h-6 w-full items-center gap-2 px-2 text-left text-[10.5px] font-medium tracking-wide text-ink-2 uppercase";
   return onToggle ? <button type="button" onClick={onToggle} aria-expanded={open} className={className}>{content}</button> : <div className={className}>{content}</div>;
 }
 
@@ -157,7 +212,7 @@ function Footer({ view }: { view: FleetView }) {
     : checked ? <>GitHub checked <TimeAgo iso={checked} /></>
     : view.orgs.length ? "Waiting for GitHub" : "No GitHub org · using last check";
   return (
-    <div className="flex h-9 shrink-0 items-center gap-2 border-t border-line px-3 text-[11px] text-ink-2">
+    <div className="flex h-8 shrink-0 items-center gap-2 border-t border-line px-2.5 text-[11px] text-ink-2">
       <StatusDot tone={problem ? "warn" : "ok"} size={6} />
       <span className="min-w-0 flex-1 truncate" title={typeof text === "string" ? text : undefined}>{text}</span>
       <button type="button" aria-label="Settings" title="Settings (⌘,)" onClick={() => emitEvent("open-settings")} className="flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-hover"><Icon name="settings" /></button>

@@ -1,17 +1,15 @@
 import { useMutation } from "@tanstack/react-query";
 import type { FleetView } from "../../bindings/FleetView";
-import type { HealthView } from "../../bindings/HealthView";
 import type { JobView } from "../../bindings/JobView";
 import type { RunnerView } from "../../bindings/RunnerView";
-import { memoryUsedFraction, primaryDisk, diskUsedFraction } from "../../lib/health";
 import { useNow } from "../../hooks";
-import { formatBytes, formatClock, formatPercent, timeAgo } from "../../lib/format";
+import { formatClock, timeAgo } from "../../lib/format";
 import { driftText, isBuiltinLabel } from "../../lib/desired";
 import { busySince, runnerAsOf, runnerStatus } from "../../lib/status";
 import { commands } from "../../lib/tauri";
 import { findMachine } from "../../lib/fleet";
 import { useUi } from "../../store";
-import { Card, Elapsed, ErrorText, Meter, Stat, StatStrip, StatusDot, toneVar } from "../ui";
+import { Card, Elapsed, ErrorText, StatusDot } from "../ui";
 import { Icon } from "../icons";
 import { CopyValue } from "../CopyValue";
 
@@ -50,7 +48,7 @@ export function PageHeader({
 }
 
 /** One runner as a list row: status, name, what it's doing, steady timer. */
-export function RunnerLine({ r, view, showMachine }: { r: RunnerView; view: FleetView; showMachine?: boolean }) {
+export function RunnerLine({ r, view, showMachine, compact }: { r: RunnerView; view: FleetView; showMachine?: boolean; compact?: boolean }) {
   const select = useUi((s) => s.select);
   const now = useNow();
   const status = runnerStatus(r);
@@ -65,18 +63,18 @@ export function RunnerLine({ r, view, showMachine }: { r: RunnerView; view: Flee
       : drift ?? (r.github?.labels.filter((l) => !isBuiltinLabel(l)).join(", ") || null);
   return (
     <button type="button"
-      className="flex min-h-[56px] w-full items-center gap-3 border-b border-line px-4 py-2.5 text-left last:border-b-0 hover:bg-hover"
+      className={`flex w-full items-center gap-2.5 border-b border-line text-left last:border-b-0 hover:bg-hover ${compact ? "min-h-[38px] px-3 py-1.5" : "min-h-[52px] px-4 py-2"}`}
       onClick={() => select({ kind: "runner", key: r.key })}
     >
-      <StatusDot tone={status.tone} hollow={status.hollow} />
+      <StatusDot tone={status.tone} hollow={status.hollow} size={compact ? 6 : 8} />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
-          <span className="truncate font-medium">{r.currentJob?.workflowName ?? r.currentJob?.name ?? r.name}</span>
-          {machine && <span className="truncate text-[11.5px] text-ink-3">{machine}</span>}
+          <span className={`truncate font-medium ${compact ? "text-[12.5px]" : ""}`}>{r.currentJob?.workflowName ?? r.currentJob?.name ?? r.name}</span>
+          {machine && <span className="truncate text-[11px] text-ink-3">{machine}</span>}
         </div>
-        {detail && <div className={`truncate font-mono text-[12px] ${detail === drift ? "text-warn" : "text-ink-2"}`}>{detail}</div>}
+        {detail && <div className={`truncate font-mono ${compact ? "text-[11px]" : "text-[12px]"} ${detail === drift ? "text-warn" : "text-ink-2"}`}>{detail}</div>}
       </div>
-      <span className="shrink-0 text-[12px] text-ink-2 tabular">
+      <span className="shrink-0 text-[11.5px] text-ink-2 tabular">
         {since ? <Elapsed since={since} /> : status.label}
         {asOf && <span className="ml-1 text-ink-3">· {timeAgo(asOf, now)}</span>}
       </span>
@@ -89,73 +87,6 @@ export function RunnerLine({ r, view, showMachine }: { r: RunnerView; view: Flee
 
 export function List({ children }: { children: React.ReactNode }) {
   return <Card className="overflow-hidden">{children}</Card>;
-}
-
-export function RunnerCells({ runners }: { runners: RunnerView[] }) {
-  return (
-    <span
-      className="flex flex-wrap items-center gap-0.5"
-      role="img"
-      aria-label={runners.map((r) => `${r.name}: ${runnerStatus(r).label}`).join(", ")}
-    >
-      {runners.map((r) => {
-        const status = runnerStatus(r);
-        const color = toneVar[status.tone];
-        const outlined = status.hollow || r.activity.kind === "offline";
-        return (
-          <span
-            key={r.key}
-            title={`${r.name}: ${status.label}${status.hollow ? " (last known)" : ""}`}
-            className="h-3.5 w-2 rounded-[2px]"
-            style={{ background: outlined ? undefined : color, border: outlined ? `1px dashed ${color}` : undefined }}
-          />
-        );
-      })}
-    </span>
-  );
-}
-
-export function HealthMeters({ h }: { h: HealthView }) {
-  const now = useNow();
-  const memUsed = memoryUsedFraction(h);
-  const disk = primaryDisk(h);
-  const asOf = h.stale && <span className="shrink-0 text-[11px] text-warn">as of {timeAgo(h.asOf, now)}</span>;
-  return (
-    <StatStrip cols={3}>
-      <Stat
-        label="CPU"
-        aside={asOf}
-        stale={h.stale}
-        value={h.cpuPercent == null ? "—" : formatPercent(h.cpuPercent)}
-        sub={h.loadAverage ? `load ${h.loadAverage.map((l) => l.toFixed(1)).join(" ")}` : h.logicalCores == null ? "unavailable" : `${h.logicalCores} cores`}
-      >
-        <MeterSlot fraction={h.cpuPercent == null ? null : h.cpuPercent / 100} stale={h.stale} />
-      </Stat>
-      <Stat
-        label="Memory"
-        aside={asOf}
-        stale={h.stale}
-        value={memUsed == null ? "—" : formatPercent(memUsed * 100)}
-        sub={`${formatBytes(h.memoryAvailableBytes)} free of ${formatBytes(h.memoryTotalBytes)}`}
-      >
-        <MeterSlot fraction={memUsed} stale={h.stale} />
-      </Stat>
-      <Stat
-        label="Disk free"
-        aside={asOf}
-        stale={h.stale}
-        value={disk ? formatBytes(disk.availableBytes) : "—"}
-        sub={disk ? `of ${formatBytes(disk.totalBytes)}` : "not reported"}
-      >
-        <MeterSlot fraction={diskUsedFraction(disk)} stale={h.stale} />
-      </Stat>
-    </StatStrip>
-  );
-}
-
-/** Keeps the cards aligned when one has no reading. */
-function MeterSlot({ fraction, stale }: { fraction: number | null; stale: boolean }) {
-  return fraction == null ? <div className="h-1" /> : <Meter fraction={fraction} stale={stale} />;
 }
 
 /** Opens a GitHub page in the browser, showing why if it can't. */

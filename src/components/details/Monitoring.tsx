@@ -1,11 +1,10 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import type { FleetMachineAlert } from "../../bindings/FleetMachineAlert";
 import type { FleetMachineEvent } from "../../bindings/FleetMachineEvent";
 import type { FleetView } from "../../bindings/FleetView";
-import type { MachineView } from "../../bindings/MachineView";
 import { useNow } from "../../hooks";
-import { formatClock, timeAgo } from "../../lib/format";
+import { timeAgo } from "../../lib/format";
 import { eventStyle, HISTORY_PAGE_SIZE, mergeEvents, monitoringMachine } from "../../lib/monitoring";
 import { commands, isLive } from "../../lib/tauri";
 import { useUi } from "../../store";
@@ -44,42 +43,6 @@ export function ActiveAlerts({ alerts, view, showMachine = false, embedded = fal
       </div>;
     })}
   </Container>;
-}
-
-export function MachineMonitoring({ machine, view }: { machine: MachineView; view: FleetView }) {
-  const now = useNow();
-  const qc = useQueryClient();
-  const until = machine.monitoring.maintenanceUntil;
-  const pausedUntil = until && Date.parse(until) > now ? until : null;
-  const maintenance = useMutation({
-    mutationFn: () => commands.setMachineMaintenance(machine.id, !pausedUntil),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["fleet"] }),
-  });
-  const disabled = machine.connection.kind === "disabled";
-  const alerts = machine.monitoring.alerts;
-  return <>
-    <Section title="Monitoring">
-      <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-start gap-3 px-4 py-3">
-          <div className="min-w-0 flex-1 basis-[260px]">
-            <p className="text-[12px] text-ink-2">
-              {pausedUntil ? `Desktop notifications paused until ${formatClock(pausedUntil)}. History and alerts continue.`
-                : disabled ? "Monitoring is disabled for this machine in the inventory."
-                : "Alerts after 3 minutes offline or confirmed disk space below 10%. Maintenance pauses desktop notifications."}
-            </p>
-            {maintenance.isError && <ErrorText error={maintenance.error} className="mt-2" />}
-          </div>
-          {isLive(view) && !disabled && <Button small disabled={maintenance.isPending} onClick={() => maintenance.mutate()}>
-            {maintenance.isPending ? "Saving…" : pausedUntil ? "End maintenance" : "Maintenance for 1 hour"}
-          </Button>}
-        </div>
-        {alerts.length > 0 ? <ActiveAlerts alerts={alerts} view={view} embedded />
-          : !disabled && <div className="border-t border-line"><EmptyLine>No active alerts.</EmptyLine></div>}
-      </Card>
-      <MonitoringError view={view} />
-    </Section>
-    <EventTimeline key={`${view.source}:${machine.monitoring.machineKey}`} view={view} machineKey={machine.monitoring.machineKey} latest={machine.monitoring.events} />
-  </>;
 }
 
 /** Freeze a contiguous history snapshot while paging; new events get a separate refresh action. */
