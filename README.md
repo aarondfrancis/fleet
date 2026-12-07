@@ -28,16 +28,26 @@ plans against your inventory, `inventory/fleet.toml`. A Windows host's inventory
 set its DNS servers and install a network watchdog task; those go through the same reviewed
 apply.
 
+## Install
+
+Download the latest universal macOS DMG (`Fleet_<version>_universal.dmg`) from
+[GitHub Releases](https://github.com/aarondfrancis/fleet/releases/latest), open it, and drag
+**Fleet** into **Applications**. Builds are Developer ID signed and notarized for Apple Silicon
+and Intel Macs (macOS 13+).
+
+Fleet checks GitHub Releases for updates automatically, or you can check anytime from
+**Fleet ▸ Check for Updates…** or **Settings (⌘,) ▸ General ▸ Updates**.
+
 ## Requirements
 
-- macOS, with its built-in OpenSSH.
+- macOS 13+, with its built-in OpenSSH.
 - Tailscale, signed in to your tailnet. The app reads machines through the Tailscale CLI.
 - The GitHub CLI (`gh`), logged in as an organization owner. Monitoring can use a pasted token
   instead; changes always use the `gh` login.
-- Rust 1.93+, Node 22 and pnpm, to build.
+- Rust 1.93+, Node 22 and pnpm, only if building from source.
 - python3, only for `scripts/fleet-parity.sh`.
 
-## Quick start
+## Building from source
 
 ```sh
 pnpm install
@@ -56,7 +66,9 @@ always uses demo data.
 
 ## First live setup
 
-1. Create your inventory: see [Setup](docs/FLEET.md#setup) in the operating guide. The browser
+1. Create your inventory: see [Setup](docs/FLEET.md#setup) in the operating guide. Save it to
+   `~/Library/Application Support/com.aarondfrancis.fleet/fleet.toml` (the default for DMG
+   installs) or point to any path in **Settings (⌘,) ▸ General ▸ Inventory file**. The browser
    preview and tests work without one.
 2. **Settings (⌘,) ▸ GitHub ▸ Add organization…**. By default it uses your GitHub CLI login:
    the app asks `gh` for its token when it needs one and keeps it in memory only. Listing an
@@ -136,9 +148,10 @@ discovery file, security, limits and every route: [docs/HTTP_API.md](docs/HTTP_A
 
 | Variable | Effect |
 | --- | --- |
-| `RUNNER_DASHBOARD_INVENTORY` | Inventory path. Defaults to `inventory/fleet.toml` in the checkout the app was built from. |
+| `RUNNER_DASHBOARD_INVENTORY` | Inventory path. Defaults to `inventory/fleet.toml` in a local checkout, or `~/Library/Application Support/com.aarondfrancis.fleet/fleet.toml` for DMG installs. |
 | `RUNNER_DASHBOARD_GH` | Path to the `gh` binary, instead of searching for it. |
 | `RUNNER_DASHBOARD_API_PORT` | Local API port (default 47622; `0` picks a free port). |
+| `RUNNER_DASHBOARD_UPDATE_URL` | Override the GitHub Releases `latest.json` manifest URL (for testing). |
 
 ## Solo commands (`solo.yml`)
 
