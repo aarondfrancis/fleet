@@ -42,17 +42,17 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
     }
     menu.append_items(&[
         &PredefinedMenuItem::separator(app)?,
-        &MenuItem::with_id(app, OPEN, "Open Runner Dashboard", true, None::<&str>)?,
+        &MenuItem::with_id(app, OPEN, "Open Fleet", true, None::<&str>)?,
         &MenuItem::with_id(app, SETTINGS, "Settings…", true, None::<&str>)?,
         &PredefinedMenuItem::separator(app)?,
-        &MenuItem::with_id(app, QUIT, "Quit Runner Dashboard", true, None::<&str>)?,
+        &MenuItem::with_id(app, QUIT, "Quit Fleet", true, None::<&str>)?,
     ])?;
 
     TrayIconBuilder::with_id("main")
         // A template image: black on transparent, which macOS tints to suit the menu bar.
         .icon(tauri::include_image!("icons/tray-icon.png"))
         .icon_as_template(true)
-        .tooltip("Runner Dashboard")
+        .tooltip("Fleet")
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
             OPEN => crate::show_main_window(app),

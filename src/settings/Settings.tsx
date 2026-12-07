@@ -22,7 +22,7 @@ export function Settings() {
         },
         General: {
           icon: "settings",
-          content: <GeneralSettings config={config} />,
+          content: <GeneralSettings config={config} effectiveInventoryPath={view.plan.inventoryPath} />,
         },
       }}
     />

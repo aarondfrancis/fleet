@@ -300,7 +300,7 @@ fn document() -> Value {
         }
         paths.insert(path.into(), json!({ method: operation }));
     }
-    json!({ "openapi": "3.1.0", "info": { "title": "Runner Dashboard local API", "version": "1",
+    json!({ "openapi": "3.1.0", "info": { "title": "Fleet local API", "version": "1",
         "description": "Loopback only. Rejects Origin headers and non-loopback Host values. All successful JSON reads include apiVersion, source, generatedAt, revision; OpenAPI uses metadata headers. HEAD is supported on GET routes and has no body. Unknown query fields are rejected. No runner mutation or token creation endpoints. See GET / for pagination, freshness and retention semantics." },
         "servers": [{ "url": "/", "description": "Current loopback listener; use local-api.json for discovery" }],
         "paths": paths, "components": { "schemas": components } })

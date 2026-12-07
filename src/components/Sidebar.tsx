@@ -3,6 +3,7 @@ import type { FleetView } from "../bindings/FleetView";
 import type { MachineView } from "../bindings/MachineView";
 import type { RunnerView } from "../bindings/RunnerView";
 import { formatClock } from "../lib/format";
+import { useUpdateStatus } from "../hooks";
 import { selectionId, type Selection } from "../lib/nav";
 import { diagnosticWarnings } from "../lib/diagnostics";
 import { machineNeedsChanges, runnerNeedsChanges } from "../lib/desired";
@@ -67,7 +68,7 @@ export function Sidebar({ view, filtered, selection }: { view: FleetView; filter
       <div data-tauri-drag-region="deep" className="flex h-[52px] shrink-0 items-center gap-2 border-b border-line pr-3 pl-[92px]">
         <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-ink text-bg"><Icon name="server" /></span>
         <div className="min-w-0 leading-tight">
-          <div className="truncate text-[13px] font-semibold">Runner Dashboard</div>
+          <div className="truncate text-[13px] font-semibold">Fleet</div>
           <div className="mt-0.5 truncate text-[11px] text-ink-2" title={orgs}>{orgs ? `${orgs} · self-hosted` : "Self-hosted runners"}</div>
         </div>
       </div>
@@ -205,6 +206,7 @@ function Heading({ title, count, open, onToggle }: { title: string; count: numbe
 }
 
 function Footer({ view }: { view: FleetView }) {
+  const { data: update } = useUpdateStatus();
   const checked = view.orgs.map((o) => o.runnersAsOf).filter((t): t is string => !!t).sort()[0];
   const problem = view.orgs.some((o) => o.error) || !view.tailnet.available || !view.orgs.length;
   const text = view.source === "demo" ? "Demo · fictional machines"
@@ -212,10 +214,22 @@ function Footer({ view }: { view: FleetView }) {
     : checked ? <>GitHub checked <TimeAgo iso={checked} /></>
     : view.orgs.length ? "Waiting for GitHub" : "No GitHub org · using last check";
   return (
-    <div className="flex h-8 shrink-0 items-center gap-2 border-t border-line px-2.5 text-[11px] text-ink-2">
-      <StatusDot tone={problem ? "warn" : "ok"} size={6} />
-      <span className="min-w-0 flex-1 truncate" title={typeof text === "string" ? text : undefined}>{text}</span>
-      <button type="button" aria-label="Settings" title="Settings (⌘,)" onClick={() => emitEvent("open-settings")} className="flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-hover"><Icon name="settings" /></button>
+    <div className="shrink-0">
+      {update?.available && update.newVersion && (
+        <button
+          type="button"
+          onClick={() => emitEvent("open-settings")}
+          className="flex w-full items-center justify-between gap-2 border-t border-line bg-accent/10 px-2.5 py-1.5 text-left text-[11px] font-medium text-accent hover:bg-accent/15"
+        >
+          <span className="truncate">Update v{update.newVersion} available</span>
+          <span className="shrink-0 text-[10.5px]">Settings →</span>
+        </button>
+      )}
+      <div className="flex h-8 items-center gap-2 border-t border-line px-2.5 text-[11px] text-ink-2">
+        <StatusDot tone={problem ? "warn" : "ok"} size={6} />
+        <span className="min-w-0 flex-1 truncate" title={typeof text === "string" ? text : undefined}>{text}</span>
+        <button type="button" aria-label="Settings" title="Settings (⌘,)" onClick={() => emitEvent("open-settings")} className="flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-hover"><Icon name="settings" /></button>
+      </div>
     </div>
   );
 }

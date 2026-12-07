@@ -15,7 +15,7 @@ type Reply = Result<Json<Value>, ApiError>;
 
 pub(super) async fn index(Extension(s): Extension<Snapshot>, Parameters(_): Parameters<NoQuery>) -> Json<Value> {
     Json(json!({
-        "name": "Runner Dashboard local API", "version": env!("CARGO_PKG_VERSION"), "readOnly": true,
+        "name": "Fleet local API", "version": env!("CARGO_PKG_VERSION"), "readOnly": true,
         "capabilities": { "schema": "/v1/openapi.json", "conditionalGet": true, "events": true, "issues": true,
             "checks": ["refresh", "inventory", "doctor"], "logs": true, "runnerMutations": false },
         "limits": { "defaultPageSize": DEFAULT_PAGE_SIZE, "maxPageSize": MAX_PAGE_SIZE, "defaultEventPageSize": EVENT_PAGE_SIZE,

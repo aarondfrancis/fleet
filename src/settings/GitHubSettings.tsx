@@ -18,7 +18,7 @@ export function GitHubSettings({ orgs, status }: { orgs: OrgConfig[]; status: Or
         <div>
           <h2 className="text-[13px] font-semibold text-ink">Organizations</h2>
           <p className="mt-0.5 text-[12px] text-ink-2">
-            Runner Dashboard reads jobs and runners. It never writes to GitHub.
+            Fleet reads jobs and runners. It never writes to GitHub.
           </p>
         </div>
         {!adding && (

@@ -3,7 +3,7 @@
 set -eu
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
-app="Runner Dashboard.app"
+app="Fleet.app"
 unset CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR CARGO_BUILD_TARGET INSTALL_BUNDLE
 export INSTALL_DIR="$root/apps" SKIP_BUILD=1
 built="$root/target/release/bundle/macos/$app"
@@ -51,7 +51,7 @@ set -eu
 if [ "$1" = install ]; then exit 0; fi
 [ "$1" = tauri ] && [ "$2" = build ]
 case "$CARGO_TARGET_DIR" in /*) ;; *) exit 1 ;; esac
-bundle="$CARGO_TARGET_DIR/${CARGO_BUILD_TARGET:+$CARGO_BUILD_TARGET/}release/bundle/macos/Runner Dashboard.app"
+bundle="$CARGO_TARGET_DIR/${CARGO_BUILD_TARGET:+$CARGO_BUILD_TARGET/}release/bundle/macos/Fleet.app"
 mkdir -p "$bundle/Contents"
 printf '%s\n' "${CARGO_BUILD_TARGET:-native}" > "$bundle/fresh"
 /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 2' "$bundle/Contents/Info.plist" >/dev/null

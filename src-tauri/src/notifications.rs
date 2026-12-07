@@ -52,7 +52,7 @@ fn request_alerts(
 pub fn test(app: &AppHandle) -> Result<(), String> {
     app.notification()
         .builder()
-        .title("Runner Dashboard notifications")
+        .title("Fleet notifications")
         .body("Desktop alerts are available. Machine monitoring and event history remain read-only.")
         .show()
         .map_err(|e| e.to_string())

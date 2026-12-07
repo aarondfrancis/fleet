@@ -1,4 +1,4 @@
-# Runner Dashboard
+# Fleet
 
 A macOS app for watching GitHub Actions self-hosted runners across the machines on your
 Tailscale tailnet. It answers three questions per runner: is it installed, is it connected to
@@ -7,7 +7,7 @@ GitHub, and is it doing work right now?
 **Personal project:** This is completely vibe coded for my own personal use case. I won't be
 accepting feature requests, but you're welcome to fork it and make it your own.
 
-![Runner Dashboard fleet overview](docs/screenshot.jpg)
+![Fleet overview](docs/screenshot.jpg)
 
 - **Mac app** (Tauri 2 + React). Machines come from your tailnet. The sidebar lists each runner
   machine with its runners nested under it, below a fleet overview. A machine's pane shows its
@@ -16,7 +16,7 @@ accepting feature requests, but you're welcome to fork it and make it your own.
   inventory, and whether it's behind the latest `actions/runner` release.
 - **Menu bar item.** Closing the window leaves the app running in the menu bar, so polling,
   event history and alerts carry on. Its menu shows runner, queue and attention counts and
-  reopens the dashboard. Quit with ⌘Q or the menu's **Quit Runner Dashboard**.
+  reopens the dashboard. Quit with ⌘Q or the menu's **Quit Fleet**.
 - **SSH monitoring** reads CPU, load, memory, free disk, uptime and runner configuration from
   the machines. Monitoring installs nothing on them.
 - **Event history and alerts** keep observed connections, reboots and runner service changes
@@ -147,7 +147,7 @@ None of them start automatically.
 - **Dev app**, **Build app** (`pnpm tauri build`, an ad-hoc signed `.app`) and **Browser
   preview**.
 - **Install app to /Applications** runs `scripts/install-app.sh`. It builds the app and quits a
-  running copy. The new copy is staged beside `/Applications/Runner Dashboard.app`, then
+  running copy. The new copy is staged beside `/Applications/Fleet.app`, then
   swapped in with two renames. It uses Cargo's target directory. For a target-qualified build, set
   `CARGO_BUILD_TARGET` to the target triple or `INSTALL_BUNDLE` to the exact app path.
   `SKIP_BUILD=1` installs the prebuilt bundle at that path.

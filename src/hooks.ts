@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { FleetView } from "./bindings/FleetView";
+import type { UpdateInfo } from "./bindings/UpdateInfo";
 import { subscribeToUpdates } from "./lib/subscription";
-import { commands, onConfigUpdated, onFleetUpdated } from "./lib/tauri";
+import { commands, onConfigUpdated, onFleetUpdated, onUpdateAvailable } from "./lib/tauri";
 
 /** The fleet view. Rust pushes updates; we never poll from here. */
 export function useFleet() {
@@ -25,6 +26,18 @@ export function useConfig() {
     return subscribeToUpdates<void>(onConfigUpdated, refresh, refresh);
   }, [qc]);
   return useQuery({ queryKey: ["config"], queryFn: commands.getConfig });
+}
+
+export function useUpdateStatus() {
+  const qc = useQueryClient();
+  useEffect(() => {
+    return subscribeToUpdates(
+      onUpdateAvailable,
+      (info) => qc.setQueryData<UpdateInfo | null>(["update-status"], info),
+      () => { void qc.invalidateQueries({ queryKey: ["update-status"] }); },
+    );
+  }, [qc]);
+  return useQuery({ queryKey: ["update-status"], queryFn: commands.getUpdateStatus, staleTime: Infinity });
 }
 
 /** Shared ticking clock so timers advance together. */

@@ -1,4 +1,4 @@
-name: Runner Dashboard
+name: "Fleet"
 icon: src-tauri/icons/128x128.png
 processes:
   Dev app:

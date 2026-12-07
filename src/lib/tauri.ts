@@ -14,6 +14,8 @@ import type { ReviewView } from "../bindings/ReviewView";
 import type { GhStatus } from "../bindings/GhStatus";
 import type { OrgAuth } from "../bindings/OrgAuth";
 import type { RepoScope } from "../bindings/RepoScope";
+import type { UpdateDownloadProgress } from "../bindings/UpdateDownloadProgress";
+import type { UpdateInfo } from "../bindings/UpdateInfo";
 import { previewFleet } from "./preview";
 
 const previewConfigEvents = new EventTarget();
@@ -74,7 +76,41 @@ export const commands = {
       ? invoke("get_local_api_status")
       : Promise.resolve({ enabled: false, url: null, error: "Only in the desktop app", discoveryFile: null }),
   setLocalApi: (on: boolean) => invoke<void>("set_local_api", { on }),
+  setInventoryPath: (path: string | null) => invoke<void>("set_inventory_path", { path }),
+
+  // Auto-updater (GitHub Releases latest.json)
+  getUpdateStatus: (): Promise<UpdateInfo | null> =>
+    isTauri ? invoke("get_update_status") : Promise.resolve(null),
+  checkForUpdates: (): Promise<UpdateInfo> =>
+    isTauri
+      ? invoke("check_for_updates")
+      : Promise.resolve({
+          available: false,
+          currentVersion: "preview",
+          newVersion: null,
+          pubDate: null,
+          releaseNotes: null,
+          downloadUrl: null,
+          dmgUrl: null,
+          error: "Only available in the desktop app",
+        }),
+  installUpdate: (expectedVersion: string | null = null) =>
+    invoke<void>("install_update", { expectedVersion }),
 };
+
+export async function onUpdateAvailable(handler: (info: UpdateInfo) => void): Promise<() => void> {
+  if (!isTauri) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<UpdateInfo>("update-available", (e) => handler(e.payload));
+}
+
+export async function onUpdateDownloadProgress(
+  handler: (progress: UpdateDownloadProgress) => void,
+): Promise<() => void> {
+  if (!isTauri) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<UpdateDownloadProgress>("update-download-progress", (e) => handler(e.payload));
+}
 
 export async function onFleetUpdated(handler: (view: FleetView) => void): Promise<() => void> {
   if (!isTauri) return () => {};

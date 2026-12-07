@@ -4,6 +4,7 @@ mod local_api;
 mod notifications;
 mod poller;
 mod tray;
+mod updater;
 
 use std::sync::{Arc, Once};
 
@@ -101,14 +102,16 @@ fn leave_dock_after(_app: &AppHandle, _closed: &str) {}
 
 fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
+    let check_updates = MenuItem::with_id(app, "check-updates", "Check for Updates…", true, None::<&str>)?;
     let refresh = MenuItem::with_id(app, "refresh", "Refresh Now", true, Some("CmdOrCtrl+R"))?;
     let demo = MenuItem::with_id(app, "toggle-demo", "Toggle Demo Data", true, Some("CmdOrCtrl+Shift+D"))?;
     let app_menu = Submenu::with_items(
         app,
-        "Runner Dashboard",
+        "Fleet",
         true,
         &[
             &PredefinedMenuItem::about(app, None, Some(AboutMetadata::default()))?,
+            &check_updates,
             &PredefinedMenuItem::separator(app)?,
             &settings,
             &PredefinedMenuItem::separator(app)?,
@@ -152,18 +155,18 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Apps launched from Finder have no terminal, so also log to
-    // ~/Library/Logs/Runner Dashboard/runner-dashboard.log for diagnosis.
+    // ~/Library/Logs/Fleet/fleet.log for diagnosis.
     let filter = || {
         tracing_subscriber::EnvFilter::try_from_default_env()
             .unwrap_or_else(|_| "runner_dashboard_lib=info,fleet=info".into())
     };
     let log_file = std::env::var_os("HOME").and_then(|home| {
-        let dir = std::path::PathBuf::from(home).join("Library/Logs/Runner Dashboard");
+        let dir = std::path::PathBuf::from(home).join("Library/Logs/Fleet");
         std::fs::create_dir_all(&dir).ok()?;
         std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open(dir.join("runner-dashboard.log"))
+            .open(dir.join("fleet.log"))
             .ok()
     });
     match log_file {
@@ -174,7 +177,7 @@ pub fn run() {
             .init(),
         None => tracing_subscriber::fmt().with_env_filter(filter()).init(),
     }
-    tracing::info!(version = env!("CARGO_PKG_VERSION"), "Runner Dashboard starting");
+    tracing::info!(version = env!("CARGO_PKG_VERSION"), "Fleet starting");
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -197,6 +200,9 @@ pub fn run() {
             app.manage(engine.clone());
             let api = local_api::start(engine.clone(), app.path().app_config_dir()?);
             app.manage(api);
+            let updater_state = Arc::new(updater::UpdaterState::default());
+            app.manage(updater_state.clone());
+            updater::start_background_checks(app.handle().clone(), updater_state);
             // Before the poller, which pushes each view's summary to the menu bar item.
             tray::start(app.handle())?;
             poller::start(app.handle().clone(), engine);
@@ -204,6 +210,16 @@ pub fn run() {
             app.set_menu(build_menu(app.handle())?)?;
             app.on_menu_event(|app, event| match event.id().as_ref() {
                 "settings" => open_settings(app),
+                "check-updates" => {
+                    open_settings(app);
+                    let app = app.clone();
+                    let updater = app.state::<Arc<updater::UpdaterState>>().inner().clone();
+                    tauri::async_runtime::spawn(async move {
+                        let info = updater::check_now(&updater).await;
+                        use tauri::Emitter;
+                        let _ = app.emit(updater::UPDATE_AVAILABLE_EVENT, &info);
+                    });
+                }
                 "refresh" => commands::refresh(&app.state::<Arc<Engine>>(), &app.state::<poller::Poller>()),
                 "toggle-demo" => {
                     let engine = app.state::<Arc<Engine>>();
@@ -259,9 +275,13 @@ pub fn run() {
             commands::desired_review,
             commands::desired_execute,
             commands::desired_dismiss_operation,
+            commands::set_inventory_path,
+            commands::get_update_status,
+            commands::check_for_updates,
+            commands::install_update,
         ])
         .build(tauri::generate_context!())
-        .expect("error while running Runner Dashboard")
+        .expect("error while running Fleet")
         .run(|app, event| {
             // Clicking the Dock icon, or opening the app again from Finder or Spotlight,
             // brings back a window that was closed to the menu bar.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds Runner Dashboard and installs it as /Applications/Runner Dashboard.app.
+# Builds Fleet and installs it as /Applications/Fleet.app.
 #
 #   sh scripts/install-app.sh
 #
@@ -13,7 +13,7 @@
 set -eu
 
 cd "$(dirname "$0")/.."
-APP="Runner Dashboard.app"
+APP="Fleet.app"
 DEST_DIR="${INSTALL_DIR:-/Applications}"
 
 if [ ! -w "$DEST_DIR" ]; then
@@ -51,13 +51,13 @@ fi
 codesign --verify --deep --strict "$BUILT"
 
 # Quit a running copy so the swap doesn't pull files out from under it.
-if osascript -e 'application id "dev.runnerdashboard.app" is running' 2>/dev/null | grep -q true; then
-  echo "Quitting Runner Dashboard…"
-  osascript -e 'tell application id "dev.runnerdashboard.app" to quit' || true
+if osascript -e 'application id "com.aarondfrancis.fleet" is running' 2>/dev/null | grep -q true; then
+  echo "Quitting Fleet…"
+  osascript -e 'tell application id "com.aarondfrancis.fleet" to quit' || true
   i=0
-  while osascript -e 'application id "dev.runnerdashboard.app" is running' 2>/dev/null | grep -q true; do
+  while osascript -e 'application id "com.aarondfrancis.fleet" is running' 2>/dev/null | grep -q true; do
     i=$((i + 1))
-    [ $i -gt 20 ] && { echo "error: Runner Dashboard didn't quit" >&2; exit 1; }
+    [ $i -gt 20 ] && { echo "error: Fleet didn't quit" >&2; exit 1; }
     sleep 0.5
   done
 fi
@@ -76,5 +76,5 @@ fi
 rm -rf "$old"
 
 version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$DEST_DIR/$APP/Contents/Info.plist")
-echo "Installed Runner Dashboard $version at $DEST_DIR/$APP"
+echo "Installed Fleet $version at $DEST_DIR/$APP"
 echo "Note: it's ad-hoc signed (no Developer ID), so after an update macOS may ask once to let it read the GitHub tokens you pasted into Settings."

@@ -10,7 +10,7 @@ export function Welcome({ view }: { view: FleetView }) {
   const demo = useMutation({ mutationFn: () => commands.setDemoMode(true) });
   return (
     <div className="mx-auto mt-10 max-w-[520px] text-center">
-      <h1 className="text-[22px] font-semibold">Runner Dashboard</h1>
+      <h1 className="text-[22px] font-semibold">Fleet</h1>
       <p className="mt-2 text-ink-2">
         Watch your self-hosted GitHub runners: which machines are up, which runners are connected, and what they're
         working on.

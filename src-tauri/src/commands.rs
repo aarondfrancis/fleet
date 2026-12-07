@@ -233,3 +233,45 @@ pub async fn set_desktop_notifications(app: AppHandle, engine: EngineState<'_>, 
 pub fn test_desktop_notification(app: AppHandle) -> Result<()> {
     crate::notifications::test(&app).map_err(AppError::Invalid)
 }
+
+#[tauri::command]
+pub fn set_inventory_path(
+    app: AppHandle,
+    engine: EngineState,
+    poller: State<'_, Poller>,
+    path: Option<String>,
+) -> Result<()> {
+    engine.set_inventory_path(path)?;
+    poller.refresh_now();
+    emit_view(&app, &engine);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_update_status(updater: State<'_, Arc<crate::updater::UpdaterState>>) -> Option<crate::updater::UpdateInfo> {
+    updater.cached()
+}
+
+#[tauri::command]
+pub async fn check_for_updates(
+    app: AppHandle,
+    updater: State<'_, Arc<crate::updater::UpdaterState>>,
+) -> Result<crate::updater::UpdateInfo> {
+    let info = crate::updater::check_now(&updater).await;
+    if info.available {
+        use tauri::Emitter;
+        let _ = app.emit(crate::updater::UPDATE_AVAILABLE_EVENT, &info);
+    }
+    Ok(info)
+}
+
+#[tauri::command]
+pub async fn install_update(
+    app: AppHandle,
+    updater: State<'_, Arc<crate::updater::UpdaterState>>,
+    expected_version: Option<String>,
+) -> Result<()> {
+    crate::updater::download_and_install(&app, &updater, expected_version.as_deref())
+        .await
+        .map_err(AppError::Invalid)
+}

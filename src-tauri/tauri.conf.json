@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Runner Dashboard",
+  "productName": "Fleet",
   "version": "0.1.0",
-  "identifier": "dev.runnerdashboard.app",
+  "identifier": "com.aarondfrancis.fleet",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://127.0.0.1:5487",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Runner Dashboard",
+        "title": "Fleet",
         "width": 1180,
         "height": 760,
         "minWidth": 860,
@@ -31,9 +31,27 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app"],
+    "targets": ["app", "dmg"],
     "category": "DeveloperTool",
-    "macOS": { "minimumSystemVersion": "13.0", "signingIdentity": "-" },
+    "macOS": {
+      "minimumSystemVersion": "13.0",
+      "entitlements": "Entitlements.plist",
+      "dmg": {
+        "background": "images/dmg-background.tiff",
+        "windowSize": {
+          "width": 660,
+          "height": 428
+        },
+        "appPosition": {
+          "x": 180,
+          "y": 182
+        },
+        "applicationFolderPosition": {
+          "x": 480,
+          "y": 182
+        }
+      }
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

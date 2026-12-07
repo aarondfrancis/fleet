@@ -1,0 +1,407 @@
+name: Release
+run-name: Release ${{ inputs.tag }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Version tag (e.g., v0.2.0)'
+        required: true
+      notes:
+        description: 'Release notes (optional; auto-generated from commits if left blank)'
+        required: false
+        default: ''
+      skip_ci_gate:
+        description: 'Skip requiring a passing CI run on the release commit'
+        type: boolean
+        default: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  apple-notarization-preflight:
+    runs-on: macos-15
+    steps:
+      - name: Validate release ref
+        env:
+          RELEASE_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [[ "$RELEASE_REF" != "refs/heads/main" ]]; then
+            echo "::error::Releases must be dispatched from refs/heads/main; received '$RELEASE_REF'."
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Verify Apple notarization access
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash .github/scripts/check-apple-notarization.sh
+
+  ci-gate:
+    needs: [apple-notarization-preflight]
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    outputs:
+      tag: ${{ inputs.tag }}
+      release_sha: ${{ github.sha }}
+      release_notes: ${{ steps.notes.outputs.body }}
+    steps:
+      - name: Validate release ref and tag format
+        env:
+          RELEASE_REF: ${{ github.ref }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ "$RELEASE_REF" != "refs/heads/main" ]]; then
+            echo "::error::Releases must be dispatched from refs/heads/main; received '$RELEASE_REF'."
+            exit 1
+          fi
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag '$RELEASE_TAG' does not match expected format (v1.2.3)."
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Verify passing CI on release commit
+        if: ${{ !inputs.skip_ci_gate }}
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          TARGET_SHA: ${{ github.sha }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const targetSha = process.env.TARGET_SHA;
+            const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
+              owner,
+              repo,
+              workflow_id: "ci.yml",
+              branch: "main",
+              event: "push",
+              status: "completed",
+              head_sha: targetSha,
+              per_page: 50,
+            });
+            const passed = runs.find((run) => run.conclusion === "success");
+            if (!passed) {
+              core.setFailed(
+                `No passing ci.yml run found on main for commit ${targetSha}. Wait for CI to pass or set skip_ci_gate=true.`
+              );
+              return;
+            }
+            core.info(`Verified passing CI run #${passed.run_number} (${passed.html_url}) for ${targetSha}.`);
+
+      - name: Ensure immutable release tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          REPOSITORY: ${{ github.repository }}
+          TARGET_SHA: ${{ github.sha }}
+        run: bash .github/scripts/ensure-release-tag.sh
+
+      - name: Prepare release notes
+        id: notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          REPOSITORY: ${{ github.repository }}
+          CUSTOM_NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$CUSTOM_NOTES" ]]; then
+            BODY="$CUSTOM_NOTES"
+          else
+            BODY="$(gh api "repos/$REPOSITORY/releases/generate-notes" \
+              --method POST \
+              -f tag_name="$RELEASE_TAG" \
+              --jq '.body' 2>/dev/null || echo "Release $RELEASE_TAG")"
+          fi
+          {
+            echo "body<<EOF"
+            echo "$BODY"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Ensure draft GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          REPOSITORY: ${{ github.repository }}
+          TARGET_SHA: ${{ github.sha }}
+          RELEASE_BODY: ${{ steps.notes.outputs.body }}
+        run: |
+          set -euo pipefail
+          state="$(bash .github/scripts/ensure-draft-release.sh --allow-missing)"
+          if [[ "$state" == "missing" ]]; then
+            gh release create "$RELEASE_TAG" \
+              --repo "$REPOSITORY" \
+              --target "$TARGET_SHA" \
+              --title "Fleet $RELEASE_TAG" \
+              --notes "$RELEASE_BODY" \
+              --draft
+          fi
+
+  build-macos:
+    needs: [ci-gate]
+    runs-on: macos-15
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ needs.ci-gate.outputs.tag }}
+      REPOSITORY: ${{ github.repository }}
+      TARGET_SHA: ${{ needs.ci-gate.outputs.release_sha }}
+    steps:
+      - name: Checkout release commit
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ needs.ci-gate.outputs.release_sha }}
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Rust 1.93 (universal macOS targets)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.93"
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Stamp version from release tag
+        run: node .github/scripts/stamp-release-version.mjs "$RELEASE_TAG"
+
+      - name: Build, sign, and notarize universal macOS bundle
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # action-v0.6.2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          tauriScript: bash .github/scripts/ensure-draft-release.sh --tauri-build
+          tagName: ${{ needs.ci-gate.outputs.tag }}
+          releaseCommitish: ${{ needs.ci-gate.outputs.release_sha }}
+          releaseName: 'Fleet v__VERSION__'
+          releaseBody: ${{ needs.ci-gate.outputs.release_notes }}
+          releaseDraft: true
+          prerelease: false
+          includeUpdaterJson: false
+          args: --target universal-apple-darwin
+
+      - name: Post-process macOS DMG hidden metadata
+        run: node scripts/postprocess-macos-dmg.mjs target
+
+      - name: Verify DMG support files are hidden
+        shell: bash
+        run: |
+          set -euo pipefail
+          DMG_FILE="$(find target -type f -path '*/bundle/dmg/*.dmg' -print | head -1)"
+          if [[ -z "$DMG_FILE" ]]; then
+            echo "::error::No DMG artifact found under target/"
+            exit 1
+          fi
+          bash scripts/verify-macos-dmg-hidden-files.sh "$DMG_FILE"
+
+      - name: Re-notarize and staple post-processed DMG
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          DMG_FILE="$(find target -type f -path '*/bundle/dmg/*.dmg' -print | head -1)"
+          bash .github/scripts/ensure-release-tag.sh --verify-only
+          xcrun notarytool submit "$DMG_FILE" \
+            --apple-id "$APPLE_ID" \
+            --password "$APPLE_PASSWORD" \
+            --team-id "$APPLE_TEAM_ID" \
+            --wait
+          xcrun stapler staple "$DMG_FILE"
+          xcrun stapler validate "$DMG_FILE"
+
+      - name: Package updater archive and generate latest.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_NOTES: ${{ needs.ci-gate.outputs.release_notes }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE_TAG#v}"
+          APP_BUNDLE="$(find target -type d -path '*/bundle/macos/Fleet.app' -print | head -1)"
+          DMG_FILE="$(find target -type f -path '*/bundle/dmg/*.dmg' -print | head -1)"
+          if [[ -z "$APP_BUNDLE" || -z "$DMG_FILE" ]]; then
+            echo "::error::Missing .app or .dmg build artifacts"
+            exit 1
+          fi
+
+          # Verify the signed .app bundle before archiving it for the auto-updater
+          codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
+          codesign -dv --verbose=4 "$APP_BUNDLE" 2>&1 | grep -Eq 'flags=.*runtime'
+
+          mkdir -p release-artifacts
+          ARCHIVE_NAME="Fleet_${VERSION}_universal.app.tar.gz"
+          DMG_NAME="Fleet_${VERSION}_universal.dmg"
+          ARCHIVE_PATH="release-artifacts/${ARCHIVE_NAME}"
+          STAGED_DMG="release-artifacts/${DMG_NAME}"
+
+          cp "$DMG_FILE" "$STAGED_DMG"
+          COPYFILE_DISABLE=1 tar -czf "$ARCHIVE_PATH" -C "$(dirname "$APP_BUNDLE")" "$(basename "$APP_BUNDLE")"
+
+          ARCHIVE_URL="https://github.com/${REPOSITORY}/releases/download/${RELEASE_TAG}/${ARCHIVE_NAME}"
+          DMG_URL="https://github.com/${REPOSITORY}/releases/download/${RELEASE_TAG}/${DMG_NAME}"
+
+          node scripts/generate-update-manifest.mjs \
+            --version "$VERSION" \
+            --archive "$ARCHIVE_PATH" \
+            --url "$ARCHIVE_URL" \
+            --dmg-url "$DMG_URL" \
+            --notes "$RELEASE_NOTES" \
+            --output release-artifacts/latest.json
+
+          cat release-artifacts/latest.json
+
+          # Upload canonical DMG, updater archive, and latest.json to the draft release
+          bash .github/scripts/ensure-draft-release.sh
+          bash .github/scripts/ensure-release-tag.sh --verify-only
+          gh release upload "$RELEASE_TAG" \
+            "$STAGED_DMG" \
+            "$ARCHIVE_PATH" \
+            "release-artifacts/latest.json" \
+            --clobber \
+            --repo "$REPOSITORY"
+
+      - name: Upload DMG artifact for verification
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-macos-dmg
+          path: release-artifacts/Fleet_*_universal.dmg
+          if-no-files-found: error
+
+  verify-dmg:
+    needs: [build-macos]
+    runs-on: macos-15
+    steps:
+      - name: Checkout release commit
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ needs.ci-gate.outputs.release_sha }}
+          persist-credentials: false
+
+      - name: Download DMG artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-macos-dmg
+
+      - name: Verify notarized DMG and app signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          DMG_FILE="$(find . -maxdepth 1 -type f -name 'Fleet_*_universal.dmg' -print | head -1)"
+          if [[ -z "$DMG_FILE" ]]; then
+            echo "::error::Downloaded DMG not found"
+            exit 1
+          fi
+
+          xcrun stapler validate "$DMG_FILE"
+          bash scripts/verify-macos-dmg-hidden-files.sh "$DMG_FILE"
+
+          MOUNT_POINT="$(mktemp -d)"
+          cleanup() {
+            hdiutil detach "$MOUNT_POINT" -quiet || true
+            rm -rf "$MOUNT_POINT"
+          }
+          trap cleanup EXIT
+
+          hdiutil attach "$DMG_FILE" -readonly -nobrowse -mountpoint "$MOUNT_POINT" >/dev/null
+          APP="$MOUNT_POINT/Fleet.app"
+          if [[ ! -d "$APP" ]]; then
+            echo "::error::Fleet.app missing from DMG"
+            exit 1
+          fi
+
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -dvv "$APP"
+          codesign -dv --verbose=4 "$APP" 2>&1 | grep -Eq 'flags=.*runtime'
+
+  publish-release:
+    needs: [ci-gate, build-macos, verify-dmg]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RELEASE_TAG: ${{ needs.ci-gate.outputs.tag }}
+      REPOSITORY: ${{ github.repository }}
+      TARGET_SHA: ${{ needs.ci-gate.outputs.release_sha }}
+    steps:
+      - name: Checkout release commit
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ needs.ci-gate.outputs.release_sha }}
+          persist-credentials: false
+
+      - name: Verify required release assets and publish
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE_TAG#v}"
+          bash .github/scripts/ensure-release-tag.sh --verify-only
+          bash .github/scripts/ensure-draft-release.sh
+
+          assets="$(gh release view "$RELEASE_TAG" --repo "$REPOSITORY" --json assets --jq '.assets[].name')"
+          for required in \
+            "Fleet_${VERSION}_universal.dmg" \
+            "Fleet_${VERSION}_universal.app.tar.gz" \
+            "latest.json"; do
+            if ! grep -Fxq "$required" <<<"$assets"; then
+              echo "::error::Missing required release asset: $required"
+              exit 1
+            fi
+          done
+
+          gh release edit "$RELEASE_TAG" \
+            --repo "$REPOSITORY" \
+            --draft=false \
+            --latest
+          echo "Published Fleet $RELEASE_TAG"

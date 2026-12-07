@@ -36,6 +36,8 @@ thiserror = "2"
 chrono = { version = "0.4", default-features = false, features = ["serde", "clock", "std"] }
 tokio = { version = "1", features = ["macros", "rt", "time", "sync", "process", "fs", "net", "io-util"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+semver = "1"
+sha2 = "0.10"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ts-rs = { version = "12", features = ["chrono-impl", "serde-compat", "no-serde-warnings"] }

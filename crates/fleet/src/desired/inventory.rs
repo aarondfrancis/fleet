@@ -21,13 +21,31 @@ fn err<T>(message: impl Into<String>) -> Result<T> {
 /// Lets tests and other checkouts point the app at a different inventory.
 pub const INVENTORY_PATH_ENV: &str = "RUNNER_DASHBOARD_INVENTORY";
 
-/// The local, Git-ignored `inventory/fleet.toml`, unless overridden by the environment.
-/// Create it from `inventory/fleet.example.toml` before using a live fleet.
+/// Resolves the default inventory path: `RUNNER_DASHBOARD_INVENTORY` if set,
+/// the checkout's `inventory/fleet.toml` if present, otherwise the user's app
+/// support directory so packaged DMG installs don't point at a build-machine path.
 pub fn default_inventory_path() -> PathBuf {
-    if let Some(path) = std::env::var_os(INVENTORY_PATH_ENV) {
+    if let Some(path) = std::env::var_os(INVENTORY_PATH_ENV)
+        && !path.is_empty()
+    {
         return PathBuf::from(path);
     }
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../inventory/fleet.toml")
+    let repo_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../inventory/fleet.toml");
+    if repo_path.exists() {
+        return repo_path;
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        let home = PathBuf::from(home);
+        #[cfg(target_os = "macos")]
+        {
+            return home.join("Library/Application Support/com.aarondfrancis.fleet/fleet.toml");
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            return home.join(".config/runner-dashboard/fleet.toml");
+        }
+    }
+    repo_path
 }
 
 pub fn load_inventory(path: &Path, environ: &HashMap<String, String>) -> Result<Inventory> {
