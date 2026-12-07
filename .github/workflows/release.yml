@@ -99,13 +99,16 @@ jobs:
               owner,
               repo,
               workflow_id: "ci.yml",
-              branch: "main",
-              event: "push",
-              status: "completed",
               head_sha: targetSha,
               per_page: 50,
             });
-            const passed = runs.find((run) => run.conclusion === "success");
+            const passed = runs.find(
+              (run) =>
+                run.head_branch === "main" &&
+                run.event === "push" &&
+                run.status === "completed" &&
+                run.conclusion === "success",
+            );
             if (!passed) {
               core.setFailed(
                 `No passing ci.yml run found on main for commit ${targetSha}. Wait for CI to pass or set skip_ci_gate=true.`
