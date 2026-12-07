@@ -1,5 +1,7 @@
 # Fleet
 
+> Built to manage the self-hosted runner fleet behind **[Solo](https://soloterm.com)** — check out Solo at [soloterm.com](https://soloterm.com).
+
 A macOS app for watching GitHub Actions self-hosted runners across the machines on your
 Tailscale tailnet. It answers three questions per runner: is it installed, is it connected to
 GitHub, and is it doing work right now?
