@@ -192,6 +192,13 @@ impl MachineSource for RemoteClient {
 
 /// The complete read-only script, exposed for diagnostics and fake transport tests.
 pub fn inspection_script(target: &MachineTarget) -> String {
+    inspection_script_with_diagnostics_timeout(target, DIAGNOSTICS_TIMEOUT_SECS)
+}
+
+pub(crate) fn inspection_script_with_diagnostics_timeout(
+    target: &MachineTarget,
+    diagnostics_timeout_secs: u64,
+) -> String {
     let probe = target.host().map(probe_script).unwrap_or_default();
     if target.is_windows() {
         format!("{WINDOWS_HEALTH}\n& {{\n{WINDOWS_DIAGNOSTICS}\n}}\nWrite-Output '{RUNNERS_MARKER}'\n{probe}")
@@ -205,7 +212,7 @@ diag_out=\"$(mktemp \"${{TMPDIR:-/tmp}}/fleet-diag.XXXXXX\" 2>/dev/null)\"\n\
 if [ -n \"$diag_out\" ]; then\n\
 (\n{POSIX_DIAGNOSTICS}\n) </dev/null >\"$diag_out\" 2>/dev/null &\n\
 diag_pid=$!\n\
-(sleep {DIAGNOSTICS_TIMEOUT_SECS}; kill \"$diag_pid\") </dev/null >/dev/null 2>&1 &\n\
+(sleep {diagnostics_timeout_secs}; kill \"$diag_pid\") </dev/null >/dev/null 2>&1 &\n\
 diag_guard=$!\n\
 wait \"$diag_pid\" 2>/dev/null\n\
 kill \"$diag_guard\" 2>/dev/null\n\

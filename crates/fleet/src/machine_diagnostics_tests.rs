@@ -238,20 +238,21 @@ fn a_stalled_diagnostic_does_not_hold_up_the_health_report() {
     let dir = tempfile::tempdir().unwrap();
     // `id` is the first diagnostic. Its child keeps running after the diagnostics are cut off.
     let id = dir.path().join("id");
-    std::fs::write(&id, "#!/bin/sh\nsleep 25\n").unwrap();
+    std::fs::write(&id, "#!/bin/sh\nsleep 10\n").unwrap();
     std::fs::set_permissions(&id, std::fs::Permissions::from_mode(0o755)).unwrap();
     let started = std::time::Instant::now();
     let output = std::process::Command::new("/bin/sh")
         .arg("-c")
-        .arg(crate::machine::inspection_script(&any_os()))
+        .arg(crate::machine::inspection_script_with_diagnostics_timeout(&any_os(), 1))
         .env(
             "PATH",
             format!("{}:/usr/sbin:/usr/bin:/sbin:/bin", dir.path().display()),
         )
         .output()
         .unwrap();
+    assert!(output.status.success());
     assert!(
-        started.elapsed() < std::time::Duration::from_secs(20),
+        started.elapsed() < std::time::Duration::from_secs(6),
         "took {:?}",
         started.elapsed()
     );
