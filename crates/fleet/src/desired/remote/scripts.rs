@@ -253,7 +253,8 @@ configured=false; service=missing; version=''\n\
 if [ -f \"$path/.runner\" ]; then\n\
   configured=true\n\
   {service_check}\n\
-  if [ -x \"$path/bin/Runner.Listener\" ]; then\n\
+  version=\"$(sed -n 's/.*\"Runner\\.Listener\\/\\([0-9][0-9.]*\\)\".*/\\1/p' \"$path/bin/Runner.Listener.deps.json\" 2>/dev/null | head -n 1)\"\n\
+  if [ -z \"$version\" ] && [ -x \"$path/bin/Runner.Listener\" ]; then\n\
     version=\"$(\"$path/bin/Runner.Listener\" --version 2>/dev/null | tail -n 1 | tr '\\t\\r\\n' '   ')\"\n\
   fi\n\
 fi\n\

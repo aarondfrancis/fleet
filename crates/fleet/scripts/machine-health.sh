@@ -15,7 +15,9 @@ case "$(uname -s)" in
     metric load "$(sysctl -n vm.loadavg 2>/dev/null | tr -d '{}')"
     boot="$(sysctl -n kern.boottime 2>/dev/null | awk '{gsub(/,/,"",$4); print $4}')"
     metric uptime "$(awk -v now="$(date +%s)" -v boot="$boot" 'BEGIN {if(boot ~ /^[0-9]+$/ && now>=boot) printf "%.0f",now-boot}')"
-    metric cpu "$(top -l 2 -s 1 -n 0 2>/dev/null | awk '/^CPU usage:/ { idle=$7; sub(/%/,"",idle); found=1 } END {if(found) printf "%.2f",100-idle}')"
+    # iostat reads the CPU counters directly. top walks every process, which stalls under memory pressure.
+    # The second row is the one-second sample; the first covers the time since boot.
+    metric cpu "$(iostat -n0 -c 2 -w 1 2>/dev/null | awk '$3 ~ /^[0-9]+$/ { idle=$3; found=1 } END {if(found) printf "%.2f",100-idle}')"
     ;;
   Linux)
     metric os linux

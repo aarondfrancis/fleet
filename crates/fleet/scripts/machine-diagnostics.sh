@@ -25,7 +25,7 @@ fi
 case "$os" in
   Darwin)
     # An installed CLI may be a symlink into the GUI. Check the running daemon too.
-    if ps -axo comm= 2>/dev/null | awk '/(^|\/)tailscaled$/ {found=1} END {exit !found}'; then
+    if pgrep -x tailscaled >/dev/null 2>&1; then
       fact tailscale_install cli-daemon
     elif [ -d /Applications/Tailscale.app ]; then
       if [ -f /Applications/Tailscale.app/Contents/_MASReceipt/receipt ]; then

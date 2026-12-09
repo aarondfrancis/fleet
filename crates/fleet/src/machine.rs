@@ -24,6 +24,8 @@ const WINDOWS_DIAGNOSTICS: &str = include_str!("../scripts/machine-diagnostics.p
 const RUNNERS_MARKER: &str = "RFM_RUNNERS";
 /// Limit for one SSH inspection, connection included.
 const SSH_TIMEOUT: Duration = Duration::from_secs(30);
+/// Limit for the optional diagnostics inside one inspection.
+const DIAGNOSTICS_TIMEOUT_SECS: u64 = 10;
 
 /// Free space below this share of a disk's capacity is low.
 pub(crate) const LOW_DISK_FREE_PERCENT: f64 = 10.0;
@@ -190,11 +192,35 @@ impl MachineSource for RemoteClient {
 
 /// The complete read-only script, exposed for diagnostics and fake transport tests.
 pub fn inspection_script(target: &MachineTarget) -> String {
+    inspection_script_with_diagnostics_timeout(target, DIAGNOSTICS_TIMEOUT_SECS)
+}
+
+pub(crate) fn inspection_script_with_diagnostics_timeout(
+    target: &MachineTarget,
+    diagnostics_timeout_secs: u64,
+) -> String {
     let probe = target.host().map(probe_script).unwrap_or_default();
     if target.is_windows() {
         format!("{WINDOWS_HEALTH}\n& {{\n{WINDOWS_DIAGNOSTICS}\n}}\nWrite-Output '{RUNNERS_MARKER}'\n{probe}")
     } else {
-        format!("{POSIX_HEALTH}\n(\n{POSIX_DIAGNOSTICS}\n)\nprintf '{RUNNERS_MARKER}\\n'\n{probe}")
+        // Diagnostics are optional, so they get their own limit and can't use up the SSH timeout. They
+        // write to a file: a stalled command left behind after the kill must not hold the session's
+        // output open. A cut-off run has no `diag:complete`, so its facts are dropped.
+        format!(
+            "{POSIX_HEALTH}\n\
+diag_out=\"$(mktemp \"${{TMPDIR:-/tmp}}/fleet-diag.XXXXXX\" 2>/dev/null)\"\n\
+if [ -n \"$diag_out\" ]; then\n\
+(\n{POSIX_DIAGNOSTICS}\n) </dev/null >\"$diag_out\" 2>/dev/null &\n\
+diag_pid=$!\n\
+(sleep {diagnostics_timeout_secs}; kill \"$diag_pid\") </dev/null >/dev/null 2>&1 &\n\
+diag_guard=$!\n\
+wait \"$diag_pid\" 2>/dev/null\n\
+kill \"$diag_guard\" 2>/dev/null\n\
+cat \"$diag_out\"\n\
+rm -f \"$diag_out\"\n\
+fi\n\
+printf '{RUNNERS_MARKER}\\n'\n{probe}"
+        )
     }
 }
 

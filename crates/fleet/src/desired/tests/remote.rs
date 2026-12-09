@@ -269,3 +269,47 @@ fn legacy_restart_and_logs_target_the_legacy_directory() {
     remote.logs(host, runner, RunnerRole::Declared, 20).unwrap();
     assert!(sent(&commands).contains("\nroot=\"$HOME\"/gh-runners/acme/runner-01\n"));
 }
+
+#[cfg(unix)]
+#[test]
+fn posix_probe_reads_version_from_deps_json_and_falls_back_to_listener() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let inventory = example_inventory();
+    let (host, _) = studio(&inventory);
+    let home = tempfile::tempdir().unwrap();
+
+    // Runner with deps.json: version comes from the file without running Runner.Listener.
+    let from_deps = home.path().join("gh-runners/acme/runner-01");
+    std::fs::create_dir_all(from_deps.join("bin")).unwrap();
+    std::fs::write(from_deps.join(".runner"), "{}").unwrap();
+    std::fs::write(
+        from_deps.join("bin/Runner.Listener.deps.json"),
+        "{\n  \"targets\": { \".NETCoreApp,Version=v8.0\": { \"Runner.Listener/2.338.2\": {} } },\n  \"libraries\": { \"Runner.Listener/2.338.2\": { \"type\": \"project\" } }\n}\n",
+    )
+    .unwrap();
+    let unused_listener = from_deps.join("bin/Runner.Listener");
+    std::fs::write(&unused_listener, "#!/bin/sh\necho should-not-run\n").unwrap();
+    std::fs::set_permissions(&unused_listener, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    // Runner whose deps.json lacks a version: falls back to Runner.Listener --version.
+    let from_binary = home.path().join("gh-runners/acme/runner-02");
+    std::fs::create_dir_all(from_binary.join("bin")).unwrap();
+    std::fs::write(from_binary.join(".runner"), "{}").unwrap();
+    std::fs::write(from_binary.join("bin/Runner.Listener.deps.json"), "{}\n").unwrap();
+    let fallback_listener = from_binary.join("bin/Runner.Listener");
+    std::fs::write(&fallback_listener, "#!/bin/sh\necho 2.337.0\n").unwrap();
+    std::fs::set_permissions(&fallback_listener, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let output = std::process::Command::new("/bin/sh")
+        .arg("-c")
+        .arg(probe_script(host))
+        .env("HOME", home.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let runners = parse_posix_probe(&String::from_utf8(output.stdout).unwrap()).unwrap();
+    assert_eq!(runners["studio-01"].version.as_deref(), Some("2.338.2"));
+    assert_eq!(runners["studio-02"].version.as_deref().map(str::trim), Some("2.337.0"));
+    assert!(!runners["Legacy-Studio"].configured);
+}

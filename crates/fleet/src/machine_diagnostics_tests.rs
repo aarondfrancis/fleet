@@ -151,7 +151,7 @@ fn posix_collection_reads_fake_macos_and_linux_without_emitting_private_preferen
 case "${0##*/}" in
   uname) if [ "$1" = -s ]; then printf '%s\n' "$TEST_OS"; else echo arm64; fi ;;
   id) echo builder ;;
-  ps) echo /usr/local/bin/tailscaled ;;
+  pgrep) exit 0 ;;
   stat) echo builder ;;
   pmset) printf 'Battery Power:\n sleep 5\nAC Power:\n sleep 0\n displaysleep 10\n autorestart 1\n womp 0\n' ;;
   systemctl) case "$2" in tailscaled.service) echo enabled ;; *) echo masked ;; esac ;;
@@ -181,7 +181,7 @@ esac
     for name in [
         "uname",
         "id",
-        "ps",
+        "pgrep",
         "stat",
         "pmset",
         "systemctl",
@@ -229,6 +229,35 @@ esac
             assert_eq!(report.diagnostics["time_offset"], offset);
         }
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_stalled_diagnostic_does_not_hold_up_the_health_report() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    // `id` is the first diagnostic. Its child keeps running after the diagnostics are cut off.
+    let id = dir.path().join("id");
+    std::fs::write(&id, "#!/bin/sh\nsleep 10\n").unwrap();
+    std::fs::set_permissions(&id, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let started = std::time::Instant::now();
+    let output = std::process::Command::new("/bin/sh")
+        .arg("-c")
+        .arg(crate::machine::inspection_script_with_diagnostics_timeout(&any_os(), 1))
+        .env(
+            "PATH",
+            format!("{}:/usr/sbin:/usr/bin:/sbin:/bin", dir.path().display()),
+        )
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(6),
+        "took {:?}",
+        started.elapsed()
+    );
+    let report = parse_inspection(&any_os(), &String::from_utf8(output.stdout).unwrap()).unwrap();
+    assert!(report.diagnostics.is_empty());
 }
 
 #[test]
