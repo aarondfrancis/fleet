@@ -218,7 +218,7 @@ function Footer({ view }: { view: FleetView }) {
       {update?.available && update.newVersion && (
         <button
           type="button"
-          onClick={() => emitEvent("open-settings")}
+          onClick={() => emitEvent("open-settings", "General")}
           className="flex w-full items-center justify-between gap-2 border-t border-line bg-accent/10 px-2.5 py-1.5 text-left text-[11px] font-medium text-accent hover:bg-accent/15"
         >
           <span className="truncate">Update v{update.newVersion} available</span>

@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Icon, type IconName } from "../components/icons";
 
 export interface TabSpec {
@@ -6,10 +6,18 @@ export interface TabSpec {
   content: ReactNode;
 }
 
-/** A macOS Settings-style centered icon tab bar over full-height scrollable panels. */
-export function Tabs<T extends string>({ label, panels }: { label: string; panels: Record<T, TabSpec> }) {
+/**
+ * A macOS Settings-style centered icon tab bar over full-height scrollable panels.
+ * `selected` names the open tab; an unknown name shows the first.
+ */
+export function Tabs<T extends string>({ label, panels, selected, onSelect }: {
+  label: string;
+  panels: Record<T, TabSpec>;
+  selected: string;
+  onSelect: (name: T) => void;
+}) {
   const names = Object.keys(panels) as T[];
-  const [current, setCurrent] = useState<T>(names[0]);
+  const current = names.find((name) => name === selected) ?? names[0];
   const id = useId();
   const tabId = (name: T) => `${id}-tab-${name}`;
   const panelId = (name: T) => `${id}-panel-${name}`;
@@ -32,14 +40,14 @@ export function Tabs<T extends string>({ label, panels }: { label: string; panel
                 className={`flex h-[48px] w-[78px] flex-col items-center justify-center gap-1 rounded-[7px] text-[11.5px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-accent ${
                   active ? "bg-selected text-ink" : "text-ink-2 hover:bg-hover hover:text-ink"
                 }`}
-                onClick={() => setCurrent(name)}
+                onClick={() => onSelect(name)}
                 onKeyDown={(event) => {
                   const next = event.key === "ArrowRight" ? (index + 1) % names.length
                     : event.key === "ArrowLeft" ? (index + names.length - 1) % names.length
                     : event.key === "Home" ? 0 : event.key === "End" ? names.length - 1 : null;
                   if (next === null) return;
                   event.preventDefault();
-                  setCurrent(names[next]);
+                  onSelect(names[next]);
                   document.getElementById(tabId(names[next]))?.focus();
                 }}
               >

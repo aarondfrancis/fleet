@@ -62,6 +62,19 @@ describe("configuration notifications", () => {
     expect(listen).toHaveBeenCalledWith("config-updated", handler);
   });
 
+  it("asks for a Settings tab and hands the requested tab to the Settings window", async () => {
+    const { emitEvent, onSettingsSection } = await import("./tauri");
+    await emitEvent("open-settings", "General");
+    expect(emit).toHaveBeenCalledWith("open-settings", "General");
+
+    const handler = vi.fn();
+    listen.mockResolvedValueOnce(vi.fn());
+    await onSettingsSection(handler);
+    expect(listen).toHaveBeenCalledWith("settings-section", expect.any(Function));
+    listen.mock.calls[0][1]({ payload: "General" });
+    expect(handler).toHaveBeenCalledWith("General");
+  });
+
   it("supports preview notifications and removes preview listeners", async () => {
     vi.stubGlobal("window", {});
     const { onConfigUpdated, emitEvent } = await import("./tauri");
