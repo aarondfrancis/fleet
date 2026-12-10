@@ -56,7 +56,7 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
             OPEN => crate::show_main_window(app),
-            SETTINGS => crate::open_settings(app),
+            SETTINGS => crate::open_settings(app, None),
             QUIT => app.exit(0),
             _ => {}
         })
