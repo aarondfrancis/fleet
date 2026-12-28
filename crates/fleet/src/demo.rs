@@ -47,12 +47,18 @@ pub fn dataset(now: DateTime<Utc>) -> (AppConfig, Observations) {
         machine_preferences: Default::default(),
     };
 
+    let mut mini_peer = peer("nMini", "mac-mini-02", "macOS", true, None);
+    mini_peer.key_expiry = Some(now + Duration::days(12) + Duration::hours(1));
+
     let peers = vec![
         peer("nStudio", "studio", "macOS", true, None),
-        peer("nMini", "mac-mini-02", "macOS", true, None),
+        mini_peer,
         peer("nLinux", "build-linux-01", "linux", true, None),
         peer("nWin", "win-builder", "windows", false, Some(ago(3 * 3600))),
         peer("nNew", "mac-mini-03", "macOS", true, None),
+        peer("nMini4", "mac-mini-04", "macOS", true, None),
+        peer("nNuc", "ubuntu-nuc", "linux", true, None),
+        peer("nWinGui", "win-gui-box", "windows", true, None),
         peer("nSpare", "spare-ubuntu", "linux", true, None),
         peer("nLaptop", "dev-laptop", "macOS", true, None),
         peer("nNas", "home-nas", "linux", true, None),
@@ -60,16 +66,80 @@ pub fn dataset(now: DateTime<Utc>) -> (AppConfig, Observations) {
     ];
 
     let gh_runners = vec![
-        gh(101, "studio-1", true, &["self-hosted", "macOS", "ARM64", "xcode-16"]),
-        gh(102, "studio-2", false, &["self-hosted", "macOS", "ARM64", "xcode-16"]),
-        gh(201, "mini-02", true, &["self-hosted", "macOS", "ARM64"]),
-        gh(301, "linux-01-a", false, &["self-hosted", "Linux", "X64", "docker"]),
-        gh(302, "linux-01-b", false, &["self-hosted", "Linux", "X64", "docker"]),
+        gh(
+            101,
+            "studio-1",
+            true,
+            &[
+                "self-hosted",
+                "macOS",
+                "ARM64",
+                "fleet",
+                "macos-build",
+                "xcode",
+                "macos-e2e",
+            ],
+        ),
+        gh(
+            102,
+            "studio-2",
+            false,
+            &["self-hosted", "macOS", "ARM64", "fleet", "macos-build", "xcode"],
+        ),
+        gh(
+            201,
+            "mini-02",
+            true,
+            &["self-hosted", "macOS", "ARM64", "fleet", "old-label"],
+        ),
+        gh(
+            301,
+            "linux-01-a",
+            false,
+            &["self-hosted", "Linux", "X64", "fleet", "linux-build", "ubuntu"],
+        ),
+        gh(302, "linux-01-b", false, &["self-hosted", "Linux", "X64", "fleet"]),
         offline(GhRunner {
             version: Some("2.328.0".into()),
-            ..gh(401, "win-builder", false, &["self-hosted", "Windows", "X64"])
+            ..gh(
+                401,
+                "win-builder",
+                false,
+                &[
+                    "self-hosted",
+                    "Windows",
+                    "X64",
+                    "fleet",
+                    "windows-build",
+                    "windows-release",
+                ],
+            )
         }),
         gh(501, "cloud-gpu-1", false, &["self-hosted", "Linux", "X64", "gpu"]),
+        gh(
+            601,
+            "mini-04-a",
+            false,
+            &["self-hosted", "macOS", "ARM64", "fleet", "old-macos"],
+        ),
+        gh(
+            602,
+            "ubuntu-nuc-1",
+            true,
+            &["self-hosted", "Linux", "X64", "fleet", "linux-build", "ubuntu"],
+        ),
+        gh(
+            603,
+            "ubuntu-nuc-2",
+            false,
+            &["self-hosted", "Linux", "X64", "fleet", "linux-build", "ubuntu"],
+        ),
+        gh(
+            701,
+            "win-gui-1",
+            true,
+            &["self-hosted", "Windows", "X64", "fleet", "windows-build", "windows-gui"],
+        ),
     ];
 
     let jobs = vec![
@@ -78,11 +148,11 @@ pub fn dataset(now: DateTime<Utc>) -> (AppConfig, Observations) {
             101,
             "build (macOS)",
             "Release",
-            "acme-demo/ios-app",
+            "acme-demo/desktop",
             "in_progress",
-            &["self-hosted", "macOS", "xcode-16"],
-            Some(ago(47 * 60 + 12)),
-            ago(48 * 60),
+            &["self-hosted", "macOS", "macos-e2e"],
+            Some(ago(17 * 60 + 12)),
+            ago(18 * 60),
         ),
         job(
             9002,
@@ -96,15 +166,48 @@ pub fn dataset(now: DateTime<Utc>) -> (AppConfig, Observations) {
             ago(4 * 60),
         ),
         job(
+            9006,
+            602,
+            "test-rust",
+            "CI",
+            "acme-demo/core",
+            "in_progress",
+            &["self-hosted", "Linux", "ubuntu"],
+            Some(ago(6 * 60 + 40)),
+            ago(7 * 60),
+        ),
+        job(
+            9007,
+            701,
+            "e2e (Windows)",
+            "Release",
+            "acme-demo/desktop",
+            "in_progress",
+            &["self-hosted", "Windows", "windows-gui"],
+            Some(ago(9 * 60 + 18)),
+            ago(10 * 60),
+        ),
+        job(
             9003,
             0,
             "ui-tests",
             "CI",
-            "acme-demo/ios-app",
+            "acme-demo/desktop",
             "queued",
-            &["self-hosted", "macOS", "xcode-16"],
+            &["self-hosted", "macOS", "macos-e2e"],
             None,
             ago(2 * 60 + 30),
+        ),
+        job(
+            9008,
+            0,
+            "package-windows",
+            "Release",
+            "acme-demo/desktop",
+            "queued",
+            &["self-hosted", "Windows", "windows-release"],
+            None,
+            ago(14 * 60),
         ),
         job(
             9004,
@@ -158,7 +261,13 @@ pub fn dataset(now: DateTime<Utc>) -> (AppConfig, Observations) {
             jobs: Some(Timed::new(
                 ago(21),
                 JobScan {
-                    repos_scanned: vec!["ios-app".into(), "web".into(), "ml".into(), "infra".into()],
+                    repos_scanned: vec![
+                        "desktop".into(),
+                        "core".into(),
+                        "web".into(),
+                        "ml".into(),
+                        "infra".into(),
+                    ],
                     truncated: false,
                     jobs,
                 },
@@ -179,6 +288,9 @@ pub fn dataset(now: DateTime<Utc>) -> (AppConfig, Observations) {
     for (id, os, cpu, memory, disk, age, error) in [
         ("studio", OsFamily::Macos, 38.5, (64, 21), (994, 312), 6, None),
         ("mac-mini-02", OsFamily::Macos, 71.0, (16, 3), (245, 14), 4, None),
+        ("mac-mini-04", OsFamily::Macos, 14.0, (32, 22), (494, 286), 8, None),
+        ("ubuntu-nuc", OsFamily::Linux, 46.0, (64, 38), (950, 610), 5, None),
+        ("win-gui-box", OsFamily::Windows, 52.0, (32, 16), (512, 240), 7, None),
         (
             "build-linux-01",
             OsFamily::Linux,
@@ -215,11 +327,21 @@ pub fn dataset(now: DateTime<Utc>) -> (AppConfig, Observations) {
                 runners.insert(old.name.clone(), local.clone());
             }
         }
+        let mut machine_report = report(os, cpu, memory, disk, runners);
+        if id == "mac-mini-02" {
+            machine_report.diagnostics.insert("ac_sleep".into(), "15".into());
+            machine_report
+                .diagnostics
+                .insert("tailscale_version".into(), "1.88.4".into());
+        }
+        if id == "win-gui-box" {
+            machine_report.os_version = Some("Windows 11 Pro".into());
+        }
         obs.machines.insert(
             inventory_machine_key(id),
             MachineObservation {
                 target: MachineTarget::Inventory(host.clone()),
-                report: Some(Timed::new(ago(age), report(os, cpu, memory, disk, runners))),
+                report: Some(Timed::new(ago(age), machine_report)),
                 last_error: error.map(|message| Timed::new(ago(5), message.into())),
             },
         );
@@ -350,7 +472,7 @@ fn report(
         warnings: vec![],
         diagnostics: [
             ("identity", "ci"),
-            ("architecture", "arm64"),
+            ("architecture", if os == OsFamily::Macos { "arm64" } else { "x64" }),
             (
                 "tailscale_cli",
                 if os == OsFamily::Windows {

@@ -57,7 +57,7 @@ ssh = "win-builder"
 root = "C:\\gh-runners\\acme-demo"
 service_mode = "windows-service"
 service_account = ".\\builder"
-labels = ["fleet", "windows-build"]
+labels = ["fleet", "windows-build", "windows-release"]
 runners = [{ name = "win-builder", directory = "runner-01" }]
 
 [[hosts]]
@@ -68,6 +68,41 @@ root = "~/gh-runners/acme-demo"
 service_mode = "launchagent"
 labels = ["fleet", "macos-build"]
 runners = [{ name = "mini-03-01", directory = "runner-01" }]
+
+[[hosts]]
+id = "mac-mini-04"
+platform = "darwin-arm64"
+ssh = "mac-mini-04"
+root = "~/gh-runners/acme-demo"
+service_mode = "launchagent"
+labels = ["fleet", "macos-build"]
+runners = [
+  { name = "mini-04-a", directory = "runner-01" },
+  { name = "mini-04-b", directory = "runner-02" },
+]
+
+[[hosts]]
+id = "ubuntu-nuc"
+platform = "linux-x64"
+ssh = "builder@ubuntu-nuc.demo.ts.net"
+ssh_transport = "tailscale"
+root = "~/gh-runners/acme-demo"
+service_mode = "systemd"
+labels = ["fleet", "linux-build", "ubuntu"]
+runners = [
+  { name = "ubuntu-nuc-1", directory = "runner-01" },
+  { name = "ubuntu-nuc-2", directory = "runner-02" },
+]
+
+[[hosts]]
+id = "win-gui-box"
+platform = "windows-x64"
+ssh = "win-gui-box"
+root = "C:\\gh-runners\\acme-demo"
+service_mode = "windows-logon"
+service_account = ".\\builder"
+labels = ["fleet", "windows-build", "windows-gui"]
+runners = [{ name = "win-gui-1", directory = "runner-01" }]
 "#;
 
 pub fn inventory() -> Inventory {
@@ -99,8 +134,8 @@ pub fn snapshot() -> FleetSnapshot {
             103,
             "mini-02",
             "online",
-            false,
-            &["self-hosted", "macOS", "fleet", "old-label"],
+            true,
+            &["self-hosted", "macOS", "ARM64", "fleet", "old-label"],
             Some(true),
         )),
         group(GithubRunner::new(
@@ -108,7 +143,7 @@ pub fn snapshot() -> FleetSnapshot {
             "linux-01-a",
             "online",
             false,
-            &["self-hosted", "Linux", "fleet", "linux-build", "ubuntu"],
+            &["self-hosted", "Linux", "X64", "fleet", "linux-build", "ubuntu"],
             Some(true),
         )),
         group(GithubRunner::new(
@@ -116,7 +151,39 @@ pub fn snapshot() -> FleetSnapshot {
             "linux-01-b",
             "online",
             false,
-            &["self-hosted", "Linux", "fleet"],
+            &["self-hosted", "Linux", "X64", "fleet"],
+            Some(true),
+        )),
+        group(GithubRunner::new(
+            106,
+            "mini-04-a",
+            "online",
+            false,
+            &["self-hosted", "macOS", "ARM64", "fleet", "old-macos"],
+            Some(true),
+        )),
+        group(GithubRunner::new(
+            107,
+            "ubuntu-nuc-1",
+            "online",
+            true,
+            &["self-hosted", "Linux", "X64", "fleet", "linux-build", "ubuntu"],
+            Some(true),
+        )),
+        group(GithubRunner::new(
+            108,
+            "ubuntu-nuc-2",
+            "online",
+            false,
+            &["self-hosted", "Linux", "X64", "fleet", "linux-build", "ubuntu"],
+            Some(true),
+        )),
+        group(GithubRunner::new(
+            109,
+            "win-gui-1",
+            "online",
+            true,
+            &["self-hosted", "Windows", "X64", "fleet", "windows-build", "windows-gui"],
             Some(true),
         )),
     ];
@@ -168,6 +235,35 @@ pub fn snapshot() -> FleetSnapshot {
             Some("2.329.0"),
         ),
         LocalRunner::new("mini-03-01", "~/gh-runners/acme-demo/runner-01", false, "missing", None),
+        LocalRunner::new(
+            "mini-04-a",
+            "~/gh-runners/acme-demo/runner-01",
+            true,
+            "active",
+            Some("2.329.0"),
+        ),
+        LocalRunner::new("mini-04-b", "~/gh-runners/acme-demo/runner-02", false, "missing", None),
+        LocalRunner::new(
+            "ubuntu-nuc-1",
+            "~/gh-runners/acme-demo/runner-01",
+            true,
+            "active",
+            Some("2.329.0"),
+        ),
+        LocalRunner::new(
+            "ubuntu-nuc-2",
+            "~/gh-runners/acme-demo/runner-02",
+            true,
+            "active",
+            Some("2.329.0"),
+        ),
+        LocalRunner::new(
+            "win-gui-1",
+            "C:\\gh-runners\\acme-demo\\runner-01",
+            true,
+            "running",
+            Some("2.329.0"),
+        ),
     ];
     FleetSnapshot {
         github: github.into_iter().map(|g| (g.name.clone(), g)).collect(),

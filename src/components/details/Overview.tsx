@@ -6,6 +6,7 @@ import type { FleetMachineAlert } from "../../bindings/FleetMachineAlert";
 import type { FleetView } from "../../bindings/FleetView";
 import type { OsFamily } from "../../bindings/OsFamily";
 import { useNow } from "../../hooks";
+import { changes } from "../../lib/desired";
 import { plural, timeAgo } from "../../lib/format";
 import { allMachines, allRunners } from "../../lib/fleet";
 import { diskUsedFraction, primaryDisk } from "../../lib/health";
@@ -86,8 +87,8 @@ export function Overview({ view }: { view: FleetView }) {
   const onlinePct = s.runners ? Math.round((onlineRunners / s.runners) * 100) : 0;
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px]">
-      <div className="scroll min-h-0 px-5 py-4 xl:px-6">
+    <div className="grid h-full min-h-0 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="scroll min-h-0 px-5 py-4">
         {/* Page header */}
         <header className="flex flex-wrap items-end gap-3">
           <div className="min-w-0">
@@ -105,12 +106,12 @@ export function Overview({ view }: { view: FleetView }) {
 
         {/* Compact inline stats strip */}
         <Card className="mt-3.5 flex flex-wrap items-center divide-x divide-line px-1 py-1.5">
-          <div className="flex items-center gap-2 px-3 py-0.5">
+          <div className="flex items-center gap-2 px-2.5 py-0.5">
             <span className="text-[11.5px] text-ink-2">Runners online</span>
             <span className="text-[14px] font-semibold tabular">
               {onlineRunners}<span className="ml-0.5 text-[11.5px] font-medium text-ink-3">/ {s.runners}</span>
             </span>
-            <span className="flex h-1.5 w-[64px] overflow-hidden rounded-full bg-sunken" aria-hidden="true">
+            <span className="flex h-1.5 w-[52px] overflow-hidden rounded-full bg-sunken" aria-hidden="true">
               <span className="h-full bg-ok" style={{ width: `${onlinePct}%` }} />
               <span className="h-full bg-muted/50" style={{ width: `${100 - onlinePct}%` }} />
             </span>
@@ -177,7 +178,7 @@ export function Overview({ view }: { view: FleetView }) {
         {/* Machines toolbar + table */}
         <section className="mt-4 min-w-0">
           <div className="flex flex-wrap items-end justify-between gap-2 border-b border-line">
-            <nav className="flex gap-4" aria-label="Filter machines by status">
+            <nav className="flex gap-3.5" aria-label="Filter machines by status">
               <FilterTabButton active={tab === "all"} label="All machines" count={machines.length} onClick={() => setTab("all")} />
               <FilterTabButton active={tab === "issues"} label="With issues" count={issueMachines.length} onClick={() => setTab("issues")} />
               <FilterTabButton active={tab === "healthy"} label="Healthy" count={healthyMachines.length} onClick={() => setTab("healthy")} />
@@ -188,7 +189,7 @@ export function Overview({ view }: { view: FleetView }) {
                 <span className="sr-only">Filter machines</span>
                 <span className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-ink-3"><Icon name="search" size={12} /></span>
                 <input
-                  className="input !h-[26px] !w-[176px] !pl-6 text-[12px]"
+                  className="input !h-[26px] !w-[144px] !pl-6 text-[12px]"
                   placeholder="Filter machines"
                   value={filterText}
                   onChange={(e) => setFilterText(e.target.value)}
@@ -237,7 +238,7 @@ export function Overview({ view }: { view: FleetView }) {
 
 function StatItem({ label, value, tone }: { label: string; value: number; tone?: "bad" }) {
   return (
-    <div className="flex items-baseline gap-1.5 px-3 py-0.5">
+    <div className="flex items-baseline gap-1.5 px-2.5 py-0.5">
       <span className="text-[11.5px] text-ink-2">{label}</span>
       <span className={`text-[14px] font-semibold tabular ${tone === "bad" ? "text-bad" : "text-ink"}`}>{value}</span>
     </div>
@@ -259,18 +260,23 @@ function FilterTabButton({ active, label, count, onClick }: { active: boolean; l
   );
 }
 
-function InventoryBadge({ view }: { view: FleetView }) {
+export function InventoryBadge({ view }: { view: FleetView }) {
   const now = useNow();
   const p = view.plan;
   if (!p.organization && !p.inventoryError) return null;
   const file = p.inventoryPath?.split("/").pop() ?? "fleet.toml";
+  const machines = allMachines(view);
+  const pending = machines.reduce((sum, m) => sum + (m.desired ? changes(m.desired.plan).length : 0), 0);
+  const hostError = machines.some((m) => Boolean(m.desired?.error));
   const text = p.refreshing ? `${file} · checking…`
     : p.inventoryError ? `${file} · error`
+    : p.checkedAt && pending > 0 ? `${file} · ${plural(pending, "change")}`
+    : p.checkedAt && hostError ? `${file} · checked ${timeAgo(p.checkedAt, now)}`
     : p.checkedAt ? `${file} · in sync ${timeAgo(p.checkedAt, now)}`
     : `${file} · not checked yet`;
   return (
     <span className="inline-flex h-[30px] items-center gap-1.5 rounded-[7px] border border-line bg-card px-2.5 text-[12.5px] font-medium text-ink shadow-2xs">
-      <span className="text-ink-2"><Icon name="plan" size={13} /></span>
+      <span className={pending > 0 ? "text-warn" : "text-ink-2"}><Icon name="plan" size={13} /></span>
       {text}
     </span>
   );

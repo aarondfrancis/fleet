@@ -10,6 +10,16 @@ export function Welcome({ view }: { view: FleetView }) {
   const demo = useMutation({ mutationFn: () => commands.setDemoMode(true) });
   return (
     <div className="mx-auto mt-10 max-w-[520px] text-center">
+      <div
+        aria-hidden="true"
+        className="mx-auto mb-3 flex size-12 items-center justify-center rounded-xl border border-white/10 shadow-sm"
+        style={{ background: "linear-gradient(#3a3f48, #16181c)" }}
+      >
+        <svg viewBox="0 5 49 54" className="h-7 w-auto">
+          <path fill="#f1f2f4" d="M0 5H14V59H0ZM20 5H49A18 18 0 0 1 31 23H20Z" />
+          <path fill="#5b93f5" d="M20 29H41A14 14 0 0 1 27 43H20Z" />
+        </svg>
+      </div>
       <h1 className="text-[22px] font-semibold">Fleet</h1>
       <p className="mt-2 text-ink-2">
         Watch your self-hosted GitHub runners: which machines are up, which runners are connected, and what they're

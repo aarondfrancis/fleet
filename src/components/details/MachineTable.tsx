@@ -116,19 +116,19 @@ export function MachineTable({ machines, totalCount }: { machines: MachineView[]
   return (
     <Card className="overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[660px] border-collapse text-[12.5px]">
+        <table className="w-full min-w-[640px] border-collapse text-[12.5px]">
           <thead>
             <tr className="border-b border-line text-left text-[11.5px] font-medium text-ink-2">
-              <th scope="col" className="py-2 pr-3 pl-3.5 font-medium">Machine</th>
-              <th scope="col" className="px-2.5 py-2 font-medium">
+              <th scope="col" className="py-2 pr-2 pl-3 font-medium">Machine</th>
+              <th scope="col" className="px-2 py-2 font-medium">
                 <span className="inline-flex items-center gap-1 text-ink">Status <Icon name="chevron-down" size={11} /></span>
               </th>
-              <th scope="col" className="px-2.5 py-2 text-right font-medium">Runners</th>
-              <th scope="col" className="px-2.5 py-2 text-right font-medium">Working</th>
-              <th scope="col" className="px-2.5 py-2 font-medium">Tailscale</th>
-              <th scope="col" className="px-2.5 py-2 text-right font-medium">Disk free</th>
-              <th scope="col" className="px-2.5 py-2 text-right font-medium">Last seen</th>
-              <th scope="col" className="w-8 pr-2.5 pl-1"><span className="sr-only">Open</span></th>
+              <th scope="col" className="px-2 py-2 text-right font-medium">Runners</th>
+              <th scope="col" className="px-2 py-2 text-right font-medium">Working</th>
+              <th scope="col" className="px-2 py-2 font-medium">Tailscale</th>
+              <th scope="col" className="px-2 py-2 text-right font-medium">Disk free</th>
+              <th scope="col" className="px-2 py-2 text-right font-medium">Last seen</th>
+              <th scope="col" className="w-6 pr-2 pl-0.5"><span className="sr-only">Open</span></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
@@ -152,26 +152,26 @@ export function MachineTable({ machines, totalCount }: { machines: MachineView[]
                   className="group hover:bg-hover"
                   onClick={() => select({ kind: "machine", id: m.id })}
                 >
-                  <td className="h-[34px] py-0 pr-3 pl-3.5 whitespace-nowrap">
+                  <td className="h-[34px] py-0 pr-2 pl-3 whitespace-nowrap">
                     <button
                       type="button"
-                      className="flex max-w-[280px] items-baseline gap-1.5 text-left"
+                      className="flex max-w-[240px] items-baseline gap-1.5 text-left"
                       onClick={(e) => { e.stopPropagation(); select({ kind: "machine", id: m.id }); }}
                     >
                       <span className="shrink-0 font-medium text-ink">{m.displayName}</span>
                       {osLabel && <span className="min-w-0 truncate text-[11.5px] text-ink-3">{osLabel}</span>}
                     </button>
                   </td>
-                  <td className="h-[34px] px-2.5 py-0 whitespace-nowrap">
+                  <td className="h-[34px] px-2 py-0 whitespace-nowrap">
                     <span className={st.severity === "alert" ? "font-medium text-bad" : st.severity === "warn" ? "font-medium text-warn" : "text-ink-2"}>
                       {st.label}
                     </span>
                     {st.note && <span className="ml-1.5 text-[11.5px] text-ink-3">{st.note}</span>}
                   </td>
-                  <td className={`h-[34px] px-2.5 py-0 text-right tabular whitespace-nowrap ${offline || online < total ? "text-ink-3" : "text-ink"}`}>
+                  <td className={`h-[34px] px-2 py-0 text-right tabular whitespace-nowrap ${offline || online < total ? "text-ink-3" : "text-ink"}`}>
                     {total > 0 ? `${online} / ${total}` : "—"}
                   </td>
-                  <td className="h-[34px] px-2.5 py-0 text-right tabular whitespace-nowrap text-ink-3">
+                  <td className="h-[34px] px-2 py-0 text-right tabular whitespace-nowrap text-ink-3">
                     {offline || total === 0 ? "—" : (
                       <span>
                         <span className={counts.busy > 0 ? "font-medium text-accent" : "text-ink-2"}>{counts.busy}</span>
@@ -180,13 +180,13 @@ export function MachineTable({ machines, totalCount }: { machines: MachineView[]
                       </span>
                     )}
                   </td>
-                  <td className={`h-[34px] px-2.5 py-0 font-mono text-[11.5px] whitespace-nowrap ${ts.outdated ? "text-warn" : "text-ink-2"}`}>
+                  <td className={`h-[34px] px-2 py-0 font-mono text-[11.5px] whitespace-nowrap ${ts.outdated ? "text-warn" : "text-ink-2"}`}>
                     {ts.text}
                   </td>
-                  <td className="h-[34px] px-2.5 py-0 text-right tabular whitespace-nowrap">
+                  <td className="h-[34px] px-2 py-0 text-right tabular whitespace-nowrap">
                     {disk && freePct != null ? (
-                      <div className="inline-flex items-center justify-end gap-2">
-                        <div className="h-1 w-12 overflow-hidden rounded-full bg-sunken">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <div className="h-1 w-9 overflow-hidden rounded-full bg-sunken">
                           <div
                             className="h-full rounded-full"
                             style={{
@@ -195,7 +195,7 @@ export function MachineTable({ machines, totalCount }: { machines: MachineView[]
                             }}
                           />
                         </div>
-                        <span className={`min-w-[94px] text-right text-[12px] ${diskLow ? "font-medium text-bad" : "text-ink"}`}>
+                        <span className={`min-w-[80px] text-right text-[11.5px] ${diskLow ? "font-medium text-bad" : "text-ink"}`}>
                           {formatBytes(disk.availableBytes)} · {freePct < 10 ? freePct.toFixed(1) : Math.round(freePct)}%
                         </span>
                       </div>
@@ -203,10 +203,10 @@ export function MachineTable({ machines, totalCount }: { machines: MachineView[]
                       <span className="text-ink-3">—</span>
                     )}
                   </td>
-                  <td className={`h-[34px] px-2.5 py-0 text-right text-[12px] tabular whitespace-nowrap ${offline ? "font-medium text-bad" : "text-ink-3"}`}>
+                  <td className={`h-[34px] px-2 py-0 text-right text-[11.5px] tabular whitespace-nowrap ${offline ? "font-medium text-bad" : "text-ink-3"}`}>
                     {seen ? timeAgo(seen, now) : "—"}
                   </td>
-                  <td className="h-[34px] py-0 pr-2.5 pl-1 text-right text-ink-3">
+                  <td className="h-[34px] py-0 pr-2 pl-0.5 text-right text-ink-3">
                     <span className="inline-flex size-5 items-center justify-center rounded-md opacity-60 group-hover:opacity-100">
                       <Icon name="ellipsis" size={13} />
                     </span>

@@ -2,15 +2,15 @@
   "generatedAt": "2026-10-03T12:00:00Z",
   "source": "demo",
   "summary": {
-    "machines": 5,
-    "machinesConnected": 2,
-    "runners": 9,
-    "runnersOnline": 6,
-    "runnersBusy": 2,
+    "machines": 8,
+    "machinesConnected": 5,
+    "runners": 14,
+    "runnersOnline": 10,
+    "runnersBusy": 4,
     "runnersOffline": 1,
-    "runnersUnknown": 2,
-    "queuedJobs": 2,
-    "attention": 7
+    "runnersUnknown": 3,
+    "queuedJobs": 3,
+    "attention": 12
   },
   "issues": [
     {
@@ -30,6 +30,17 @@
       "title": "build-linux-01 couldn't be checked",
       "detail": "SSH connection timed out.",
       "machineId": "ts:nLinux",
+      "runnerKey": null,
+      "stale": false,
+      "muted": false,
+      "fix": null
+    },
+    {
+      "id": "ts:nMini:diagnostics",
+      "category": "diagnostic",
+      "title": "mac-mini-02: 3 diagnostic warnings",
+      "detail": "Tailscale version: 1.88.4 · Tailscale key expiry: Expires in 12 days · Sleep on AC power: After 15 minutes",
+      "machineId": "ts:nMini",
       "runnerKey": null,
       "stale": false,
       "muted": false,
@@ -58,6 +69,28 @@
       "fix": null
     },
     {
+      "id": "ts:nMini4:diagnostics",
+      "category": "diagnostic",
+      "title": "mac-mini-04: 1 diagnostic warning",
+      "detail": "mini-04-b: Not configured",
+      "machineId": "ts:nMini4",
+      "runnerKey": null,
+      "stale": false,
+      "muted": false,
+      "fix": null
+    },
+    {
+      "id": "ts:nMini4:changes",
+      "category": "inventory",
+      "title": "mac-mini-04: runner plan needs attention",
+      "detail": "mini-04-a: add macos-build; remove old-macos · mini-04-b: register in ~/gh-runners/acme-demo/runner-02 and start launchagent",
+      "machineId": "ts:nMini4",
+      "runnerKey": null,
+      "stale": false,
+      "muted": false,
+      "fix": null
+    },
+    {
       "id": "ts:nStudio:changes",
       "category": "inventory",
       "title": "studio: runner plan needs attention",
@@ -80,10 +113,32 @@
       "fix": null
     },
     {
+      "id": "inv:mac-mini-04:mini-04-b:warnings",
+      "category": "runner",
+      "title": "mini-04-b",
+      "detail": "The runner is not configured at its inventory path (no .runner file).",
+      "machineId": "ts:nMini4",
+      "runnerKey": "inv:mac-mini-04:mini-04-b",
+      "stale": false,
+      "muted": false,
+      "fix": null
+    },
+    {
       "id": "queue:acme-demo:9004",
       "category": "queue",
       "title": "train-small: no compatible online runner observed",
       "detail": "No observed runner has labels self-hosted, gpu, a100",
+      "machineId": null,
+      "runnerKey": null,
+      "stale": false,
+      "muted": false,
+      "fix": null
+    },
+    {
+      "id": "queue:acme-demo:9008",
+      "category": "queue",
+      "title": "package-windows: no compatible online runner observed",
+      "detail": "All observed label-compatible runners are offline or unknown",
       "machineId": null,
       "runnerKey": null,
       "stale": false,
@@ -239,7 +294,7 @@
             "group": "system",
             "title": "Architecture",
             "status": "info",
-            "value": "arm64",
+            "value": "x64",
             "detail": "Architecture reported by the operating system."
           },
           {
@@ -310,7 +365,9 @@
               "self-hosted",
               "Linux",
               "X64",
-              "docker"
+              "fleet",
+              "linux-build",
+              "ubuntu"
             ],
             "os": "Linux",
             "version": "2.329.0",
@@ -380,7 +437,7 @@
               "self-hosted",
               "Linux",
               "X64",
-              "docker"
+              "fleet"
             ],
             "os": "Linux",
             "version": "2.329.0",
@@ -517,7 +574,7 @@
         "lastSeen": null,
         "tags": [],
         "sshHostKeys": [],
-        "keyExpiry": null
+        "keyExpiry": "2026-10-15T13:00:00Z"
       },
       "connection": {
         "kind": "connected",
@@ -561,9 +618,9 @@
             "id": "tailscale-version",
             "group": "network",
             "title": "Tailscale version",
-            "status": "pass",
-            "value": "1.90.0",
-            "detail": "The newest version on an inspected machine."
+            "status": "warn",
+            "value": "1.88.4",
+            "detail": "Behind 1.90.0, the newest version on an inspected machine. Upgrade it so every machine runs the same release."
           },
           {
             "id": "tailscale-state",
@@ -585,9 +642,9 @@
             "id": "tailscale-key-expiry",
             "group": "network",
             "title": "Tailscale key expiry",
-            "status": "pass",
-            "value": "Disabled",
-            "detail": "The machine's key doesn't expire, so it stays on the tailnet without anyone signing in again."
+            "status": "warn",
+            "value": "Expires in 12 days",
+            "detail": "The machine leaves the tailnet when its key expires. Sign it in again, or disable key expiry for it in the admin console."
           },
           {
             "id": "tailscale-routes",
@@ -609,8 +666,8 @@
             "id": "power-sleep",
             "group": "power",
             "title": "Sleep on AC power",
-            "status": "pass",
-            "value": "Never",
+            "status": "warn",
+            "value": "After 15 minutes",
             "detail": "Automatic sleep interrupts remote access and jobs. This timeout does not cover lid actions or every standby policy."
           },
           {
@@ -704,7 +761,7 @@
         ],
         "events": [
           {
-            "id": "00000000000000000010",
+            "id": "00000000000000000013",
             "machineKey": "inv:mac-mini-02",
             "machineName": "mac-mini-02",
             "at": "2026-10-03T11:48:00Z",
@@ -740,7 +797,9 @@
             "labels": [
               "self-hosted",
               "macOS",
-              "ARM64"
+              "ARM64",
+              "fleet",
+              "old-label"
             ],
             "os": "macOS",
             "version": "2.329.0",
@@ -785,7 +844,7 @@
               "host": "mac-mini-02",
               "githubState": "online",
               "serviceState": "active",
-              "busy": false,
+              "busy": true,
               "version": "2.329.0",
               "drift": "labels: +macos-build; labels: -old-label",
               "desired": true
@@ -996,6 +1055,409 @@
       }
     },
     {
+      "id": "ts:nMini4",
+      "displayName": "mac-mini-04",
+      "description": null,
+      "host": "mac-mini-04",
+      "os": "macos",
+      "osVersion": "macOS 15.6",
+      "tailnet": {
+        "nodeId": "nMini4",
+        "hostname": "mac-mini-04",
+        "dnsName": "mac-mini-04.demo.ts.net",
+        "os": "macOS",
+        "ips": [
+          "100.64.0.0"
+        ],
+        "online": true,
+        "lastSeen": null,
+        "tags": [],
+        "sshHostKeys": [],
+        "keyExpiry": null
+      },
+      "connection": {
+        "kind": "connected",
+        "checkedAt": "2026-10-03T11:59:52Z"
+      },
+      "health": {
+        "asOf": "2026-10-03T11:59:52Z",
+        "stale": false,
+        "cpuPercent": 14.0,
+        "loadAverage": [
+          1.4,
+          1.1666666666666667,
+          1.0
+        ],
+        "logicalCores": 12,
+        "memoryTotalBytes": 32000000000,
+        "memoryAvailableBytes": 22000000000,
+        "disks": [
+          {
+            "mountPoint": "/",
+            "totalBytes": 494000000000,
+            "availableBytes": 286000000000
+          }
+        ],
+        "uptimeSecs": 792000,
+        "bootId": "demo-boot-session"
+      },
+      "diagnostics": {
+        "asOf": "2026-10-03T11:59:52Z",
+        "stale": false,
+        "checks": [
+          {
+            "id": "tailscale-install",
+            "group": "network",
+            "title": "Tailscale installation",
+            "status": "info",
+            "value": "CLI + daemon",
+            "detail": "CLI: /usr/local/bin/tailscale. GUI installations can also include a CLI."
+          },
+          {
+            "id": "tailscale-version",
+            "group": "network",
+            "title": "Tailscale version",
+            "status": "pass",
+            "value": "1.90.0",
+            "detail": "The newest version on an inspected machine."
+          },
+          {
+            "id": "tailscale-state",
+            "group": "network",
+            "title": "Tailscale connection",
+            "status": "pass",
+            "value": "Running",
+            "detail": "Local daemon state from tailscale status."
+          },
+          {
+            "id": "tailscale-ssh",
+            "group": "network",
+            "title": "Tailscale SSH",
+            "status": "pass",
+            "value": "Enabled",
+            "detail": "The local RunSSH preference is enabled. Tailnet access rules still control who can connect."
+          },
+          {
+            "id": "tailscale-key-expiry",
+            "group": "network",
+            "title": "Tailscale key expiry",
+            "status": "pass",
+            "value": "Disabled",
+            "detail": "The machine's key doesn't expire, so it stays on the tailnet without anyone signing in again."
+          },
+          {
+            "id": "tailscale-routes",
+            "group": "network",
+            "title": "Subnet routes",
+            "status": "pass",
+            "value": "Not accepted",
+            "detail": "This machine ignores the subnet routes other machines advertise."
+          },
+          {
+            "id": "tailscale-auto-update",
+            "group": "network",
+            "title": "Tailscale auto-update",
+            "status": "info",
+            "value": "Not supported",
+            "detail": "This installation can't update itself. Upgrade it with the package manager that installed it."
+          },
+          {
+            "id": "power-sleep",
+            "group": "power",
+            "title": "Sleep on AC power",
+            "status": "pass",
+            "value": "Never",
+            "detail": "Automatic sleep interrupts remote access and jobs. This timeout does not cover lid actions or every standby policy."
+          },
+          {
+            "id": "power-displaysleep",
+            "group": "power",
+            "title": "Display off on AC power",
+            "status": "info",
+            "value": "After 10 minutes",
+            "detail": "Display sleep is separate from system sleep; Modern Standby devices may also change connectivity when the display turns off."
+          },
+          {
+            "id": "power-recovery",
+            "group": "power",
+            "title": "Restart after power failure",
+            "status": "pass",
+            "value": "Enabled",
+            "detail": "AC autorestart setting from pmset. Availability depends on the Mac model."
+          },
+          {
+            "id": "power-wake",
+            "group": "power",
+            "title": "Wake for network access",
+            "status": "info",
+            "value": "Enabled",
+            "detail": "Wake-on-network setting from pmset. This does not guarantee wake through Tailscale."
+          },
+          {
+            "id": "ssh-identity",
+            "group": "system",
+            "title": "SSH account",
+            "status": "info",
+            "value": "ci",
+            "detail": "Account used for this read-only inspection."
+          },
+          {
+            "id": "architecture",
+            "group": "system",
+            "title": "Architecture",
+            "status": "info",
+            "value": "arm64",
+            "detail": "Architecture reported by the operating system."
+          },
+          {
+            "id": "disk-space",
+            "group": "system",
+            "title": "Disk space",
+            "status": "pass",
+            "value": "At least 10% free",
+            "detail": "/: 266.4 GiB free of 460.1 GiB"
+          },
+          {
+            "id": "clock",
+            "group": "system",
+            "title": "Clock",
+            "status": "pass",
+            "value": "Accurate",
+            "detail": "Within 4 ms of time.apple.com."
+          },
+          {
+            "id": "runner-startup",
+            "group": "runners",
+            "title": "Runner startup",
+            "status": "info",
+            "value": "User login required",
+            "detail": "Configured as per-user LaunchAgents. Console user: ci. A reboot may require login before runners start."
+          },
+          {
+            "id": "runner:mini-04-a",
+            "group": "runners",
+            "title": "mini-04-a",
+            "status": "pass",
+            "value": "Running",
+            "detail": "Service: active · version: 2.329.0 · ~/gh-runners/acme-demo/runner-01"
+          },
+          {
+            "id": "runner:mini-04-b",
+            "group": "runners",
+            "title": "mini-04-b",
+            "status": "warn",
+            "value": "Not configured",
+            "detail": "Service: missing · version: unknown · ~/gh-runners/acme-demo/runner-02"
+          }
+        ]
+      },
+      "monitoring": {
+        "machineKey": "inv:mac-mini-04",
+        "maintenanceUntil": null,
+        "alerts": [],
+        "events": [
+          {
+            "id": "00000000000000000004",
+            "machineKey": "inv:mac-mini-04",
+            "machineName": "mac-mini-04",
+            "at": "2026-10-03T10:00:00Z",
+            "kind": "monitoringStarted",
+            "detail": "Started observing this machine. Earlier events are not known."
+          }
+        ]
+      },
+      "runners": [
+        {
+          "key": "gh:acme-demo:601",
+          "name": "mini-04-a",
+          "org": "acme-demo",
+          "machineId": "ts:nMini4",
+          "installed": "yes",
+          "connected": "yes",
+          "activity": {
+            "kind": "idle"
+          },
+          "github": {
+            "id": 601,
+            "status": "online",
+            "busy": false,
+            "labels": [
+              "self-hosted",
+              "macOS",
+              "ARM64",
+              "fleet",
+              "old-macos"
+            ],
+            "os": "macOS",
+            "version": "2.329.0",
+            "ephemeral": false,
+            "asOf": "2026-10-03T11:59:51Z",
+            "stale": false,
+            "update": null
+          },
+          "local": {
+            "installDir": "~/gh-runners/acme-demo/runner-01",
+            "configured": true,
+            "serviceState": "active",
+            "version": "2.329.0",
+            "asOf": "2026-10-03T11:59:52Z",
+            "stale": false
+          },
+          "currentJob": null,
+          "warnings": [],
+          "desired": {
+            "hostId": "mac-mini-04",
+            "role": {
+              "kind": "declared"
+            },
+            "desiredLabels": [
+              "fleet",
+              "macos-build"
+            ],
+            "status": {
+              "runner": "mini-04-a",
+              "host": "mac-mini-04",
+              "githubState": "online",
+              "serviceState": "active",
+              "busy": false,
+              "version": "2.329.0",
+              "drift": "labels: +macos-build; labels: -old-macos",
+              "desired": true
+            },
+            "plan": [
+              {
+                "action": "reconcile-labels",
+                "apply": true,
+                "host": "mac-mini-04",
+                "runner": "mini-04-a",
+                "reason": "add macos-build; remove old-macos",
+                "command": "bin/fleet apply mac-mini-04 --runner mini-04-a",
+                "blocked": false
+              }
+            ]
+          }
+        },
+        {
+          "key": "inv:mac-mini-04:mini-04-b",
+          "name": "mini-04-b",
+          "org": "acme-demo",
+          "machineId": "ts:nMini4",
+          "installed": "no",
+          "connected": "unknown",
+          "activity": {
+            "kind": "unknown"
+          },
+          "github": null,
+          "local": {
+            "installDir": "~/gh-runners/acme-demo/runner-02",
+            "configured": false,
+            "serviceState": "missing",
+            "version": null,
+            "asOf": "2026-10-03T11:59:52Z",
+            "stale": false
+          },
+          "currentJob": null,
+          "warnings": [
+            "The runner is not configured at its inventory path (no .runner file)."
+          ],
+          "desired": {
+            "hostId": "mac-mini-04",
+            "role": {
+              "kind": "declared"
+            },
+            "desiredLabels": [
+              "fleet",
+              "macos-build"
+            ],
+            "status": {
+              "runner": "mini-04-b",
+              "host": "mac-mini-04",
+              "githubState": "missing",
+              "serviceState": "missing",
+              "busy": null,
+              "version": null,
+              "drift": "install",
+              "desired": true
+            },
+            "plan": [
+              {
+                "action": "install",
+                "apply": true,
+                "host": "mac-mini-04",
+                "runner": "mini-04-b",
+                "reason": "register in ~/gh-runners/acme-demo/runner-02 and start launchagent",
+                "command": "bin/fleet apply mac-mini-04 --runner mini-04-b",
+                "blocked": false
+              }
+            ]
+          }
+        }
+      ],
+      "warnings": [],
+      "desired": {
+        "host": {
+          "id": "mac-mini-04",
+          "platform": "darwin-arm64",
+          "sshTarget": "mac-mini-04",
+          "sshSetting": "mac-mini-04",
+          "root": "~/gh-runners/acme-demo",
+          "serviceMode": "launchagent",
+          "labels": [
+            "fleet",
+            "macos-build"
+          ],
+          "runners": [
+            {
+              "name": "mini-04-a",
+              "directory": "runner-01",
+              "labels": [],
+              "excludeLabels": [],
+              "replaces": null,
+              "decommission": false
+            },
+            {
+              "name": "mini-04-b",
+              "directory": "runner-02",
+              "labels": [],
+              "excludeLabels": [],
+              "replaces": null,
+              "decommission": false
+            }
+          ],
+          "serviceAccount": null,
+          "enabled": true,
+          "sshTransport": "openssh",
+          "dns": [],
+          "networkWatchdog": false
+        },
+        "plan": [
+          {
+            "action": "reconcile-labels",
+            "apply": true,
+            "host": "mac-mini-04",
+            "runner": "mini-04-a",
+            "reason": "add macos-build; remove old-macos",
+            "command": "bin/fleet apply mac-mini-04 --runner mini-04-a",
+            "blocked": false
+          },
+          {
+            "action": "install",
+            "apply": true,
+            "host": "mac-mini-04",
+            "runner": "mini-04-b",
+            "reason": "register in ~/gh-runners/acme-demo/runner-02 and start launchagent",
+            "command": "bin/fleet apply mac-mini-04 --runner mini-04-b",
+            "blocked": false
+          }
+        ],
+        "pendingChanges": 2,
+        "error": null,
+        "checkedAt": "2026-10-03T11:59:52Z",
+        "checks": [],
+        "checksAt": null
+      }
+    },
+    {
       "id": "ts:nStudio",
       "displayName": "studio",
       "description": null,
@@ -1198,7 +1660,7 @@
         "alerts": [],
         "events": [
           {
-            "id": "00000000000000000009",
+            "id": "00000000000000000012",
             "machineKey": "inv:studio",
             "machineName": "studio",
             "at": "2026-10-03T11:23:00Z",
@@ -1206,7 +1668,7 @@
             "detail": "studio-1: inactive → running."
           },
           {
-            "id": "00000000000000000008",
+            "id": "00000000000000000011",
             "machineKey": "inv:studio",
             "machineName": "studio",
             "at": "2026-10-03T11:22:00Z",
@@ -1214,7 +1676,7 @@
             "detail": "A different operating-system boot session was observed."
           },
           {
-            "id": "00000000000000000004",
+            "id": "00000000000000000005",
             "machineKey": "inv:studio",
             "machineName": "studio",
             "at": "2026-10-03T10:00:00Z",
@@ -1233,7 +1695,7 @@
           "connected": "yes",
           "activity": {
             "kind": "busy",
-            "since": "2026-10-03T11:12:48Z"
+            "since": "2026-10-03T11:42:48Z"
           },
           "github": {
             "id": 101,
@@ -1243,7 +1705,10 @@
               "self-hosted",
               "macOS",
               "ARM64",
-              "xcode-16"
+              "fleet",
+              "macos-build",
+              "xcode",
+              "macos-e2e"
             ],
             "os": "macOS",
             "version": "2.329.0",
@@ -1264,14 +1729,14 @@
             "id": 9001,
             "name": "build (macOS)",
             "workflowName": "Release",
-            "repo": "acme-demo/ios-app",
+            "repo": "acme-demo/desktop",
             "branch": "main",
-            "startedAt": "2026-10-03T11:12:48Z",
-            "htmlUrl": "https://github.com/acme-demo/ios-app/actions/runs/90010/job/9001",
+            "startedAt": "2026-10-03T11:42:48Z",
+            "htmlUrl": "https://github.com/acme-demo/desktop/actions/runs/90010/job/9001",
             "labels": [
               "self-hosted",
               "macOS",
-              "xcode-16"
+              "macos-e2e"
             ]
           },
           "warnings": [],
@@ -1327,7 +1792,9 @@
               "self-hosted",
               "macOS",
               "ARM64",
-              "xcode-16"
+              "fleet",
+              "macos-build",
+              "xcode"
             ],
             "os": "macOS",
             "version": "2.329.0",
@@ -1526,6 +1993,437 @@
       }
     },
     {
+      "id": "ts:nNuc",
+      "displayName": "ubuntu-nuc",
+      "description": null,
+      "host": "builder@ubuntu-nuc.demo.ts.net",
+      "os": "linux",
+      "osVersion": "Ubuntu 24.04",
+      "tailnet": {
+        "nodeId": "nNuc",
+        "hostname": "ubuntu-nuc",
+        "dnsName": "ubuntu-nuc.demo.ts.net",
+        "os": "linux",
+        "ips": [
+          "100.64.0.0"
+        ],
+        "online": true,
+        "lastSeen": null,
+        "tags": [],
+        "sshHostKeys": [
+          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDemoHostKeyForPreviewOnly"
+        ],
+        "keyExpiry": null
+      },
+      "connection": {
+        "kind": "connected",
+        "checkedAt": "2026-10-03T11:59:55Z"
+      },
+      "health": {
+        "asOf": "2026-10-03T11:59:55Z",
+        "stale": false,
+        "cpuPercent": 46.0,
+        "loadAverage": [
+          4.6,
+          3.8333333333333335,
+          3.2857142857142856
+        ],
+        "logicalCores": 12,
+        "memoryTotalBytes": 64000000000,
+        "memoryAvailableBytes": 38000000000,
+        "disks": [
+          {
+            "mountPoint": "/",
+            "totalBytes": 950000000000,
+            "availableBytes": 610000000000
+          }
+        ],
+        "uptimeSecs": 792000,
+        "bootId": "demo-boot-session"
+      },
+      "diagnostics": {
+        "asOf": "2026-10-03T11:59:55Z",
+        "stale": false,
+        "checks": [
+          {
+            "id": "tailscale-install",
+            "group": "network",
+            "title": "Tailscale installation",
+            "status": "info",
+            "value": "CLI + daemon",
+            "detail": "CLI: /usr/local/bin/tailscale. GUI installations can also include a CLI."
+          },
+          {
+            "id": "tailscale-version",
+            "group": "network",
+            "title": "Tailscale version",
+            "status": "pass",
+            "value": "1.90.0",
+            "detail": "The newest version on an inspected machine."
+          },
+          {
+            "id": "tailscale-state",
+            "group": "network",
+            "title": "Tailscale connection",
+            "status": "pass",
+            "value": "Running",
+            "detail": "Local daemon state from tailscale status."
+          },
+          {
+            "id": "tailscale-ssh",
+            "group": "network",
+            "title": "Tailscale SSH",
+            "status": "pass",
+            "value": "Enabled",
+            "detail": "The local RunSSH preference is enabled. Tailnet access rules still control who can connect."
+          },
+          {
+            "id": "tailscale-startup",
+            "group": "network",
+            "title": "Tailscale startup",
+            "status": "pass",
+            "value": "Starts at boot",
+            "detail": "Native service startup: enabled."
+          },
+          {
+            "id": "tailscale-key-expiry",
+            "group": "network",
+            "title": "Tailscale key expiry",
+            "status": "pass",
+            "value": "Disabled",
+            "detail": "The machine's key doesn't expire, so it stays on the tailnet without anyone signing in again."
+          },
+          {
+            "id": "tailscale-routes",
+            "group": "network",
+            "title": "Subnet routes",
+            "status": "pass",
+            "value": "Not accepted",
+            "detail": "This machine ignores the subnet routes other machines advertise."
+          },
+          {
+            "id": "tailscale-auto-update",
+            "group": "network",
+            "title": "Tailscale auto-update",
+            "status": "pass",
+            "value": "On",
+            "detail": "Tailscale installs its own updates on this machine."
+          },
+          {
+            "id": "power-sleep",
+            "group": "power",
+            "title": "System sleep protection",
+            "status": "pass",
+            "value": "Blocked by systemd",
+            "detail": "sleep: masked; suspend: unknown; hibernate: unknown; hybrid-sleep: unknown; suspend-then-hibernate: unknown. Unmasked targets do not prove automatic sleep is enabled; desktop and logind policies can differ."
+          },
+          {
+            "id": "power-idle",
+            "group": "power",
+            "title": "Logind idle action",
+            "status": "pass",
+            "value": "ignore",
+            "detail": "Configuration on disk, including drop-ins. A desktop environment can have a separate policy; changes may need a service reload."
+          },
+          {
+            "id": "ssh-identity",
+            "group": "system",
+            "title": "SSH account",
+            "status": "info",
+            "value": "ci",
+            "detail": "Account used for this read-only inspection."
+          },
+          {
+            "id": "architecture",
+            "group": "system",
+            "title": "Architecture",
+            "status": "info",
+            "value": "x64",
+            "detail": "Architecture reported by the operating system."
+          },
+          {
+            "id": "disk-space",
+            "group": "system",
+            "title": "Disk space",
+            "status": "pass",
+            "value": "At least 10% free",
+            "detail": "/: 568.1 GiB free of 884.8 GiB"
+          },
+          {
+            "id": "clock",
+            "group": "system",
+            "title": "Clock",
+            "status": "pass",
+            "value": "Synchronised",
+            "detail": "The system clock is synchronised with a time server. It is 4 ms off."
+          },
+          {
+            "id": "runner-startup",
+            "group": "runners",
+            "title": "Runner startup",
+            "status": "info",
+            "value": "System services",
+            "detail": "The inventory configures runners as native system services. Service state is checked separately below."
+          },
+          {
+            "id": "runner:ubuntu-nuc-1",
+            "group": "runners",
+            "title": "ubuntu-nuc-1",
+            "status": "pass",
+            "value": "Running",
+            "detail": "Service: active · version: 2.329.0 · ~/gh-runners/acme-demo/runner-01"
+          },
+          {
+            "id": "runner:ubuntu-nuc-2",
+            "group": "runners",
+            "title": "ubuntu-nuc-2",
+            "status": "pass",
+            "value": "Running",
+            "detail": "Service: active · version: 2.329.0 · ~/gh-runners/acme-demo/runner-02"
+          }
+        ]
+      },
+      "monitoring": {
+        "machineKey": "inv:ubuntu-nuc",
+        "maintenanceUntil": null,
+        "alerts": [],
+        "events": [
+          {
+            "id": "00000000000000000006",
+            "machineKey": "inv:ubuntu-nuc",
+            "machineName": "ubuntu-nuc",
+            "at": "2026-10-03T10:00:00Z",
+            "kind": "monitoringStarted",
+            "detail": "Started observing this machine. Earlier events are not known."
+          }
+        ]
+      },
+      "runners": [
+        {
+          "key": "gh:acme-demo:602",
+          "name": "ubuntu-nuc-1",
+          "org": "acme-demo",
+          "machineId": "ts:nNuc",
+          "installed": "yes",
+          "connected": "yes",
+          "activity": {
+            "kind": "busy",
+            "since": "2026-10-03T11:53:20Z"
+          },
+          "github": {
+            "id": 602,
+            "status": "online",
+            "busy": true,
+            "labels": [
+              "self-hosted",
+              "Linux",
+              "X64",
+              "fleet",
+              "linux-build",
+              "ubuntu"
+            ],
+            "os": "Linux",
+            "version": "2.329.0",
+            "ephemeral": false,
+            "asOf": "2026-10-03T11:59:51Z",
+            "stale": false,
+            "update": null
+          },
+          "local": {
+            "installDir": "~/gh-runners/acme-demo/runner-01",
+            "configured": true,
+            "serviceState": "active",
+            "version": "2.329.0",
+            "asOf": "2026-10-03T11:59:55Z",
+            "stale": false
+          },
+          "currentJob": {
+            "id": 9006,
+            "name": "test-rust",
+            "workflowName": "CI",
+            "repo": "acme-demo/core",
+            "branch": "main",
+            "startedAt": "2026-10-03T11:53:20Z",
+            "htmlUrl": "https://github.com/acme-demo/core/actions/runs/90060/job/9006",
+            "labels": [
+              "self-hosted",
+              "Linux",
+              "ubuntu"
+            ]
+          },
+          "warnings": [],
+          "desired": {
+            "hostId": "ubuntu-nuc",
+            "role": {
+              "kind": "declared"
+            },
+            "desiredLabels": [
+              "fleet",
+              "linux-build",
+              "ubuntu"
+            ],
+            "status": {
+              "runner": "ubuntu-nuc-1",
+              "host": "ubuntu-nuc",
+              "githubState": "online",
+              "serviceState": "active",
+              "busy": true,
+              "version": "2.329.0",
+              "drift": "in sync",
+              "desired": true
+            },
+            "plan": [
+              {
+                "action": "no-change",
+                "apply": false,
+                "host": "ubuntu-nuc",
+                "runner": "ubuntu-nuc-1",
+                "reason": "desired state is satisfied",
+                "command": null,
+                "blocked": false
+              }
+            ]
+          }
+        },
+        {
+          "key": "gh:acme-demo:603",
+          "name": "ubuntu-nuc-2",
+          "org": "acme-demo",
+          "machineId": "ts:nNuc",
+          "installed": "yes",
+          "connected": "yes",
+          "activity": {
+            "kind": "idle"
+          },
+          "github": {
+            "id": 603,
+            "status": "online",
+            "busy": false,
+            "labels": [
+              "self-hosted",
+              "Linux",
+              "X64",
+              "fleet",
+              "linux-build",
+              "ubuntu"
+            ],
+            "os": "Linux",
+            "version": "2.329.0",
+            "ephemeral": false,
+            "asOf": "2026-10-03T11:59:51Z",
+            "stale": false,
+            "update": null
+          },
+          "local": {
+            "installDir": "~/gh-runners/acme-demo/runner-02",
+            "configured": true,
+            "serviceState": "active",
+            "version": "2.329.0",
+            "asOf": "2026-10-03T11:59:55Z",
+            "stale": false
+          },
+          "currentJob": null,
+          "warnings": [],
+          "desired": {
+            "hostId": "ubuntu-nuc",
+            "role": {
+              "kind": "declared"
+            },
+            "desiredLabels": [
+              "fleet",
+              "linux-build",
+              "ubuntu"
+            ],
+            "status": {
+              "runner": "ubuntu-nuc-2",
+              "host": "ubuntu-nuc",
+              "githubState": "online",
+              "serviceState": "active",
+              "busy": false,
+              "version": "2.329.0",
+              "drift": "in sync",
+              "desired": true
+            },
+            "plan": [
+              {
+                "action": "no-change",
+                "apply": false,
+                "host": "ubuntu-nuc",
+                "runner": "ubuntu-nuc-2",
+                "reason": "desired state is satisfied",
+                "command": null,
+                "blocked": false
+              }
+            ]
+          }
+        }
+      ],
+      "warnings": [],
+      "desired": {
+        "host": {
+          "id": "ubuntu-nuc",
+          "platform": "linux-x64",
+          "sshTarget": "builder@ubuntu-nuc.demo.ts.net",
+          "sshSetting": "builder@ubuntu-nuc.demo.ts.net",
+          "root": "~/gh-runners/acme-demo",
+          "serviceMode": "systemd",
+          "labels": [
+            "fleet",
+            "linux-build",
+            "ubuntu"
+          ],
+          "runners": [
+            {
+              "name": "ubuntu-nuc-1",
+              "directory": "runner-01",
+              "labels": [],
+              "excludeLabels": [],
+              "replaces": null,
+              "decommission": false
+            },
+            {
+              "name": "ubuntu-nuc-2",
+              "directory": "runner-02",
+              "labels": [],
+              "excludeLabels": [],
+              "replaces": null,
+              "decommission": false
+            }
+          ],
+          "serviceAccount": null,
+          "enabled": true,
+          "sshTransport": "tailscale",
+          "dns": [],
+          "networkWatchdog": false
+        },
+        "plan": [
+          {
+            "action": "no-change",
+            "apply": false,
+            "host": "ubuntu-nuc",
+            "runner": "ubuntu-nuc-1",
+            "reason": "desired state is satisfied",
+            "command": null,
+            "blocked": false
+          },
+          {
+            "action": "no-change",
+            "apply": false,
+            "host": "ubuntu-nuc",
+            "runner": "ubuntu-nuc-2",
+            "reason": "desired state is satisfied",
+            "command": null,
+            "blocked": false
+          }
+        ],
+        "pendingChanges": 0,
+        "error": null,
+        "checkedAt": "2026-10-03T11:59:55Z",
+        "checks": [],
+        "checksAt": null
+      }
+    },
+    {
       "id": "ts:nWin",
       "displayName": "win-builder",
       "description": null,
@@ -1701,7 +2599,7 @@
             "group": "system",
             "title": "Architecture",
             "status": "info",
-            "value": "arm64",
+            "value": "x64",
             "detail": "Architecture reported by the operating system."
           },
           {
@@ -1744,7 +2642,7 @@
         "alerts": [],
         "events": [
           {
-            "id": "00000000000000000005",
+            "id": "00000000000000000007",
             "machineKey": "inv:win-builder",
             "machineName": "win-builder",
             "at": "2026-10-03T10:00:00Z",
@@ -1771,7 +2669,10 @@
             "labels": [
               "self-hosted",
               "Windows",
-              "X64"
+              "X64",
+              "fleet",
+              "windows-build",
+              "windows-release"
             ],
             "os": "Windows",
             "version": "2.328.0",
@@ -1794,7 +2695,8 @@
             },
             "desiredLabels": [
               "fleet",
-              "windows-build"
+              "windows-build",
+              "windows-release"
             ],
             "status": {
               "runner": "win-builder",
@@ -1831,7 +2733,8 @@
           "serviceMode": "windows-service",
           "labels": [
             "fleet",
-            "windows-build"
+            "windows-build",
+            "windows-release"
           ],
           "runners": [
             {
@@ -1863,6 +2766,370 @@
         "pendingChanges": 0,
         "error": "Host unreachable.",
         "checkedAt": "2026-10-03T11:56:00Z",
+        "checks": [],
+        "checksAt": null
+      }
+    },
+    {
+      "id": "ts:nWinGui",
+      "displayName": "win-gui-box",
+      "description": null,
+      "host": "win-gui-box",
+      "os": "windows",
+      "osVersion": "Windows 11 Pro",
+      "tailnet": {
+        "nodeId": "nWinGui",
+        "hostname": "win-gui-box",
+        "dnsName": "win-gui-box.demo.ts.net",
+        "os": "windows",
+        "ips": [
+          "100.64.0.0"
+        ],
+        "online": true,
+        "lastSeen": null,
+        "tags": [],
+        "sshHostKeys": [],
+        "keyExpiry": null
+      },
+      "connection": {
+        "kind": "connected",
+        "checkedAt": "2026-10-03T11:59:53Z"
+      },
+      "health": {
+        "asOf": "2026-10-03T11:59:53Z",
+        "stale": false,
+        "cpuPercent": 52.0,
+        "loadAverage": [
+          5.2,
+          4.333333333333333,
+          3.7142857142857144
+        ],
+        "logicalCores": 12,
+        "memoryTotalBytes": 32000000000,
+        "memoryAvailableBytes": 16000000000,
+        "disks": [
+          {
+            "mountPoint": "C:\\",
+            "totalBytes": 512000000000,
+            "availableBytes": 240000000000
+          }
+        ],
+        "uptimeSecs": 792000,
+        "bootId": "demo-boot-session"
+      },
+      "diagnostics": {
+        "asOf": "2026-10-03T11:59:53Z",
+        "stale": false,
+        "checks": [
+          {
+            "id": "tailscale-install",
+            "group": "network",
+            "title": "Tailscale installation",
+            "status": "info",
+            "value": "Windows app + service",
+            "detail": "CLI: C:\\Program Files\\Tailscale\\tailscale.exe. GUI installations can also include a CLI."
+          },
+          {
+            "id": "tailscale-version",
+            "group": "network",
+            "title": "Tailscale version",
+            "status": "pass",
+            "value": "1.90.0",
+            "detail": "The newest version on an inspected machine."
+          },
+          {
+            "id": "tailscale-state",
+            "group": "network",
+            "title": "Tailscale connection",
+            "status": "pass",
+            "value": "Running",
+            "detail": "Local daemon state from tailscale status."
+          },
+          {
+            "id": "tailscale-ssh",
+            "group": "network",
+            "title": "Tailscale SSH",
+            "status": "info",
+            "value": "Not supported",
+            "detail": "This Tailscale variant does not host Tailscale SSH. Use the operating system's SSH server over the tailnet."
+          },
+          {
+            "id": "tailscale-unattended",
+            "group": "network",
+            "title": "Tailscale unattended mode",
+            "status": "pass",
+            "value": "Enabled",
+            "detail": "The ForceDaemon preference controls whether Tailscale stays connected after logout."
+          },
+          {
+            "id": "tailscale-startup",
+            "group": "network",
+            "title": "Tailscale startup",
+            "status": "pass",
+            "value": "Starts at boot",
+            "detail": "Native service startup: Auto."
+          },
+          {
+            "id": "tailscale-key-expiry",
+            "group": "network",
+            "title": "Tailscale key expiry",
+            "status": "pass",
+            "value": "Disabled",
+            "detail": "The machine's key doesn't expire, so it stays on the tailnet without anyone signing in again."
+          },
+          {
+            "id": "tailscale-routes",
+            "group": "network",
+            "title": "Subnet routes",
+            "status": "pass",
+            "value": "Not accepted",
+            "detail": "This machine ignores the subnet routes other machines advertise."
+          },
+          {
+            "id": "tailscale-auto-update",
+            "group": "network",
+            "title": "Tailscale auto-update",
+            "status": "pass",
+            "value": "On",
+            "detail": "Tailscale installs its own updates on this machine."
+          },
+          {
+            "id": "power-sleep",
+            "group": "power",
+            "title": "Sleep on AC power",
+            "status": "pass",
+            "value": "Never",
+            "detail": "Automatic sleep interrupts remote access and jobs. This timeout does not cover lid actions or every standby policy."
+          },
+          {
+            "id": "power-displaysleep",
+            "group": "power",
+            "title": "Display off on AC power",
+            "status": "info",
+            "value": "After 10 seconds",
+            "detail": "Display sleep is separate from system sleep; Modern Standby devices may also change connectivity when the display turns off."
+          },
+          {
+            "id": "power-hibernate",
+            "group": "power",
+            "title": "Hibernate on AC power",
+            "status": "pass",
+            "value": "Never",
+            "detail": "Active power plan hibernation timeout."
+          },
+          {
+            "id": "power-lid",
+            "group": "power",
+            "title": "Lid close on AC power",
+            "status": "info",
+            "value": "Do nothing",
+            "detail": "Active power plan policy, applicable only to devices with a lid."
+          },
+          {
+            "id": "power-standby-network",
+            "group": "power",
+            "title": "Network during standby",
+            "status": "info",
+            "value": "Managed by Windows",
+            "detail": "AC power plan preference. Hardware support and group policy may override it; this does not prove connectivity during Modern Standby."
+          },
+          {
+            "id": "ssh-identity",
+            "group": "system",
+            "title": "SSH account",
+            "status": "info",
+            "value": "ci",
+            "detail": "Account used for this read-only inspection."
+          },
+          {
+            "id": "architecture",
+            "group": "system",
+            "title": "Architecture",
+            "status": "info",
+            "value": "x64",
+            "detail": "Architecture reported by the operating system."
+          },
+          {
+            "id": "disk-space",
+            "group": "system",
+            "title": "Disk space",
+            "status": "pass",
+            "value": "At least 10% free",
+            "detail": "C:\\: 223.5 GiB free of 476.8 GiB"
+          },
+          {
+            "id": "clock",
+            "group": "system",
+            "title": "Clock",
+            "status": "pass",
+            "value": "Synchronised",
+            "detail": "Windows Time follows time.windows.com,0x9. It is 4 ms off."
+          },
+          {
+            "id": "runner-startup",
+            "group": "runners",
+            "title": "Runner startup",
+            "status": "info",
+            "value": "User login required",
+            "detail": "Configured as logon tasks. Use Runner checks below to inspect the interactive session and auto-logon configuration."
+          },
+          {
+            "id": "runner:win-gui-1",
+            "group": "runners",
+            "title": "win-gui-1",
+            "status": "pass",
+            "value": "Running",
+            "detail": "Service: running · version: 2.329.0 · C:\\gh-runners\\acme-demo\\runner-01"
+          }
+        ]
+      },
+      "monitoring": {
+        "machineKey": "inv:win-gui-box",
+        "maintenanceUntil": null,
+        "alerts": [],
+        "events": [
+          {
+            "id": "00000000000000000008",
+            "machineKey": "inv:win-gui-box",
+            "machineName": "win-gui-box",
+            "at": "2026-10-03T10:00:00Z",
+            "kind": "monitoringStarted",
+            "detail": "Started observing this machine. Earlier events are not known."
+          }
+        ]
+      },
+      "runners": [
+        {
+          "key": "gh:acme-demo:701",
+          "name": "win-gui-1",
+          "org": "acme-demo",
+          "machineId": "ts:nWinGui",
+          "installed": "yes",
+          "connected": "yes",
+          "activity": {
+            "kind": "busy",
+            "since": "2026-10-03T11:50:42Z"
+          },
+          "github": {
+            "id": 701,
+            "status": "online",
+            "busy": true,
+            "labels": [
+              "self-hosted",
+              "Windows",
+              "X64",
+              "fleet",
+              "windows-build",
+              "windows-gui"
+            ],
+            "os": "Windows",
+            "version": "2.329.0",
+            "ephemeral": false,
+            "asOf": "2026-10-03T11:59:51Z",
+            "stale": false,
+            "update": null
+          },
+          "local": {
+            "installDir": "C:\\gh-runners\\acme-demo\\runner-01",
+            "configured": true,
+            "serviceState": "running",
+            "version": "2.329.0",
+            "asOf": "2026-10-03T11:59:53Z",
+            "stale": false
+          },
+          "currentJob": {
+            "id": 9007,
+            "name": "e2e (Windows)",
+            "workflowName": "Release",
+            "repo": "acme-demo/desktop",
+            "branch": "main",
+            "startedAt": "2026-10-03T11:50:42Z",
+            "htmlUrl": "https://github.com/acme-demo/desktop/actions/runs/90070/job/9007",
+            "labels": [
+              "self-hosted",
+              "Windows",
+              "windows-gui"
+            ]
+          },
+          "warnings": [],
+          "desired": {
+            "hostId": "win-gui-box",
+            "role": {
+              "kind": "declared"
+            },
+            "desiredLabels": [
+              "fleet",
+              "windows-build",
+              "windows-gui"
+            ],
+            "status": {
+              "runner": "win-gui-1",
+              "host": "win-gui-box",
+              "githubState": "online",
+              "serviceState": "running",
+              "busy": true,
+              "version": "2.329.0",
+              "drift": "in sync",
+              "desired": true
+            },
+            "plan": [
+              {
+                "action": "no-change",
+                "apply": false,
+                "host": "win-gui-box",
+                "runner": "win-gui-1",
+                "reason": "desired state is satisfied",
+                "command": null,
+                "blocked": false
+              }
+            ]
+          }
+        }
+      ],
+      "warnings": [],
+      "desired": {
+        "host": {
+          "id": "win-gui-box",
+          "platform": "windows-x64",
+          "sshTarget": "win-gui-box",
+          "sshSetting": "win-gui-box",
+          "root": "C:\\gh-runners\\acme-demo",
+          "serviceMode": "windows-logon",
+          "labels": [
+            "fleet",
+            "windows-build",
+            "windows-gui"
+          ],
+          "runners": [
+            {
+              "name": "win-gui-1",
+              "directory": "runner-01",
+              "labels": [],
+              "excludeLabels": [],
+              "replaces": null,
+              "decommission": false
+            }
+          ],
+          "serviceAccount": ".\\builder",
+          "enabled": true,
+          "sshTransport": "openssh",
+          "dns": [],
+          "networkWatchdog": false
+        },
+        "plan": [
+          {
+            "action": "no-change",
+            "apply": false,
+            "host": "win-gui-box",
+            "runner": "win-gui-1",
+            "reason": "desired state is satisfied",
+            "command": null,
+            "blocked": false
+          }
+        ],
+        "pendingChanges": 0,
+        "error": null,
+        "checkedAt": "2026-10-03T11:59:53Z",
         "checks": [],
         "checksAt": null
       }
@@ -1901,7 +3168,7 @@
         "alerts": [],
         "events": [
           {
-            "id": "00000000000000000006",
+            "id": "00000000000000000009",
             "machineKey": "ts:nLaptop",
             "machineName": "dev-laptop",
             "at": "2026-10-03T10:00:00Z",
@@ -1948,7 +3215,7 @@
         "alerts": [],
         "events": [
           {
-            "id": "00000000000000000007",
+            "id": "00000000000000000010",
             "machineKey": "ts:nSpare",
             "machineName": "spare-ubuntu",
             "at": "2026-10-03T10:00:00Z",
@@ -2043,26 +3310,48 @@
       {
         "org": "acme-demo",
         "job": {
+          "id": 9008,
+          "name": "package-windows",
+          "workflowName": "Release",
+          "repo": "acme-demo/desktop",
+          "branch": "main",
+          "startedAt": null,
+          "htmlUrl": "https://github.com/acme-demo/desktop/actions/runs/90080/job/9008",
+          "labels": [
+            "self-hosted",
+            "Windows",
+            "windows-release"
+          ]
+        },
+        "createdAt": "2026-10-03T11:46:00Z",
+        "compatibleRunners": [
+          "gh:acme-demo:401"
+        ],
+        "compatibleOnline": 0,
+        "compatibleIdle": 0
+      },
+      {
+        "org": "acme-demo",
+        "job": {
           "id": 9003,
           "name": "ui-tests",
           "workflowName": "CI",
-          "repo": "acme-demo/ios-app",
+          "repo": "acme-demo/desktop",
           "branch": "main",
           "startedAt": null,
-          "htmlUrl": "https://github.com/acme-demo/ios-app/actions/runs/90030/job/9003",
+          "htmlUrl": "https://github.com/acme-demo/desktop/actions/runs/90030/job/9003",
           "labels": [
             "self-hosted",
             "macOS",
-            "xcode-16"
+            "macos-e2e"
           ]
         },
         "createdAt": "2026-10-03T11:57:30Z",
         "compatibleRunners": [
-          "gh:acme-demo:101",
-          "gh:acme-demo:102"
+          "gh:acme-demo:101"
         ],
-        "compatibleOnline": 2,
-        "compatibleIdle": 1
+        "compatibleOnline": 1,
+        "compatibleIdle": 0
       }
     ],
     "otherQueued": 1,
@@ -2094,7 +3383,7 @@
       "hasToken": true,
       "runnersAsOf": "2026-10-03T11:59:51Z",
       "jobsAsOf": "2026-10-03T11:59:39Z",
-      "reposScanned": 4,
+      "reposScanned": 5,
       "jobsTruncated": false,
       "error": null,
       "rateLimit": {
@@ -2133,7 +3422,7 @@
     ],
     "events": [
       {
-        "id": "00000000000000000010",
+        "id": "00000000000000000013",
         "machineKey": "inv:mac-mini-02",
         "machineName": "mac-mini-02",
         "at": "2026-10-03T11:48:00Z",
@@ -2141,7 +3430,7 @@
         "detail": "/: 5.7% free (13.0 GiB of 228.2 GiB)."
       },
       {
-        "id": "00000000000000000009",
+        "id": "00000000000000000012",
         "machineKey": "inv:studio",
         "machineName": "studio",
         "at": "2026-10-03T11:23:00Z",
@@ -2149,7 +3438,7 @@
         "detail": "studio-1: inactive → running."
       },
       {
-        "id": "00000000000000000008",
+        "id": "00000000000000000011",
         "machineKey": "inv:studio",
         "machineName": "studio",
         "at": "2026-10-03T11:22:00Z",
@@ -2157,7 +3446,7 @@
         "detail": "A different operating-system boot session was observed."
       },
       {
-        "id": "00000000000000000007",
+        "id": "00000000000000000010",
         "machineKey": "ts:nSpare",
         "machineName": "spare-ubuntu",
         "at": "2026-10-03T10:00:00Z",
@@ -2165,7 +3454,7 @@
         "detail": "Started observing this machine. Earlier events are not known."
       },
       {
-        "id": "00000000000000000006",
+        "id": "00000000000000000009",
         "machineKey": "ts:nLaptop",
         "machineName": "dev-laptop",
         "at": "2026-10-03T10:00:00Z",
@@ -2173,7 +3462,15 @@
         "detail": "Started observing this machine. Earlier events are not known."
       },
       {
-        "id": "00000000000000000005",
+        "id": "00000000000000000008",
+        "machineKey": "inv:win-gui-box",
+        "machineName": "win-gui-box",
+        "at": "2026-10-03T10:00:00Z",
+        "kind": "monitoringStarted",
+        "detail": "Started observing this machine. Earlier events are not known."
+      },
+      {
+        "id": "00000000000000000007",
         "machineKey": "inv:win-builder",
         "machineName": "win-builder",
         "at": "2026-10-03T10:00:00Z",
@@ -2181,9 +3478,25 @@
         "detail": "Started observing this machine. Earlier events are not known."
       },
       {
-        "id": "00000000000000000004",
+        "id": "00000000000000000006",
+        "machineKey": "inv:ubuntu-nuc",
+        "machineName": "ubuntu-nuc",
+        "at": "2026-10-03T10:00:00Z",
+        "kind": "monitoringStarted",
+        "detail": "Started observing this machine. Earlier events are not known."
+      },
+      {
+        "id": "00000000000000000005",
         "machineKey": "inv:studio",
         "machineName": "studio",
+        "at": "2026-10-03T10:00:00Z",
+        "kind": "monitoringStarted",
+        "detail": "Started observing this machine. Earlier events are not known."
+      },
+      {
+        "id": "00000000000000000004",
+        "machineKey": "inv:mac-mini-04",
+        "machineName": "mac-mini-04",
         "at": "2026-10-03T10:00:00Z",
         "kind": "monitoringStarted",
         "detail": "Started observing this machine. Earlier events are not known."

@@ -393,12 +393,21 @@ fn discovery_and_demo_cover_current_stale_offline_and_failed_ssh() {
     assert_eq!(view.other_machines.len(), 2);
     assert_eq!(view.ignored.len(), 1);
     assert_eq!(view.unmatched_runners.len(), 1);
-    assert_eq!(view.queue.jobs.len(), 2);
+    assert_eq!(view.queue.jobs.len(), 3);
     assert!(view.machines.iter().all(|m| m.desired.is_some()));
     let names: Vec<_> = view.machines.iter().map(|m| m.display_name.as_str()).collect();
     assert_eq!(
         names,
-        ["build-linux-01", "mac-mini-02", "mac-mini-03", "studio", "win-builder"]
+        [
+            "build-linux-01",
+            "mac-mini-02",
+            "mac-mini-03",
+            "mac-mini-04",
+            "studio",
+            "ubuntu-nuc",
+            "win-builder",
+            "win-gui-box",
+        ]
     );
     assert!(!view.other_machines.iter().any(|m| m.display_name == "iphone"));
 }
