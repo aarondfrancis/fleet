@@ -66,7 +66,16 @@ export function Sidebar({ view, filtered, selection }: { view: FleetView; filter
   return (
     <aside aria-label="Fleet navigation" style={{ width: sidebarWidth }} className="relative flex h-full shrink-0 flex-col border-r border-line bg-sidebar">
       <div data-tauri-drag-region="deep" className="flex h-[52px] shrink-0 items-center gap-2 border-b border-line pr-3 pl-[92px]">
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-ink text-bg"><Icon name="server" /></span>
+        <span
+          aria-hidden="true"
+          className="flex size-6 shrink-0 items-center justify-center rounded-md border border-white/10"
+          style={{ background: "linear-gradient(#3a3f48, #16181c)" }}
+        >
+          <svg viewBox="0 5 49 54" className="h-3.5 w-auto">
+            <path fill="#f1f2f4" d="M0 5H14V59H0ZM20 5H49A18 18 0 0 1 31 23H20Z" />
+            <path fill="#5b93f5" d="M20 29H41A14 14 0 0 1 27 43H20Z" />
+          </svg>
+        </span>
         <div className="min-w-0 leading-tight">
           <div className="truncate text-[13px] font-semibold">Fleet</div>
           <div className="mt-0.5 truncate text-[11px] text-ink-2" title={orgs}>{orgs ? `${orgs} · self-hosted` : "Self-hosted runners"}</div>

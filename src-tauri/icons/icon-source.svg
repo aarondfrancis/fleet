@@ -7,11 +7,10 @@
   </defs>
   <!-- ~10% transparent margin for the macOS icon grid -->
   <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
-  <!-- Runner rows stacked into a play triangle; the busy one is blue. -->
-  <rect x="312" y="280" width="150" height="64" rx="32" fill="#f1f2f4"/>
-  <rect x="312" y="380" width="300" height="64" rx="32" fill="#f1f2f4"/>
-  <rect x="312" y="480" width="450" height="64" rx="32" fill="#4d8dff"/>
-  <rect x="312" y="580" width="300" height="64" rx="32" fill="#f1f2f4"/>
-  <rect x="312" y="680" width="150" height="64" rx="32" fill="#f1f2f4"/>
+  <!-- Mast-and-sails F mark from Fleet logo 3a (optically centered at 9x scale). -->
+  <g transform="translate(302 224) scale(9)">
+    <path fill="#f1f2f4" d="M0 5H14V59H0ZM20 5H49A18 18 0 0 1 31 23H20Z"/>
+    <path fill="#5b93f5" d="M20 29H41A14 14 0 0 1 27 43H20Z"/>
+  </g>
   <rect x="103" y="103" width="818" height="818" rx="183" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="6"/>
 </svg>
