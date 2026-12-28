@@ -10,7 +10,7 @@ import { useUi } from "./store";
 import { CopyFeedback } from "./components/CopyValue";
 
 export function App() {
-  const isSettings = window.location.hash === "#settings";
+  const isSettings = window.location.hash.startsWith("#settings");
   useEffect(() => {
     // Show the native window once the first frame is painted.
     requestAnimationFrame(() => emitEvent("frontend-ready"));

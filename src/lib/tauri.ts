@@ -127,13 +127,20 @@ export async function onConfigUpdated(handler: () => void): Promise<() => void> 
   return listen("config-updated", handler);
 }
 
-export async function emitEvent(name: string): Promise<void> {
+/** The Settings tab to show, sent when another window asks for a specific one. */
+export async function onSettingsSection(handler: (section: string) => void): Promise<() => void> {
+  if (!isTauri) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<string>("settings-section", (e) => handler(e.payload));
+}
+
+export async function emitEvent(name: string, payload?: unknown): Promise<void> {
   if (!isTauri) {
     if (name === "config-updated") previewConfigEvents.dispatchEvent(new Event(name));
     return;
   }
   const { emit } = await import("@tauri-apps/api/event");
-  await emit(name);
+  await emit(name, payload);
 }
 
 export function errorText(e: unknown): string {

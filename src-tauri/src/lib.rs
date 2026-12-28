@@ -12,16 +12,25 @@ use fleet::engine::Engine;
 use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Listener, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
-fn open_settings(app: &AppHandle) {
+/// Open Settings, on `section` (a tab name such as "General") when given.
+fn open_settings(app: &AppHandle, section: Option<&str>) {
     enter_dock(app);
     if let Some(w) = app.get_webview_window("settings") {
+        if let Some(section) = section {
+            use tauri::Emitter;
+            let _ = app.emit_to("settings", "settings-section", section);
+        }
         // Cosmetic: the window exists either way.
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
         return;
     }
-    let built = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html#settings".into()))
+    let url = match section {
+        Some(section) => format!("index.html#settings/{section}"),
+        None => "index.html#settings".into(),
+    };
+    let built = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App(url.into()))
         .title("Settings")
         .inner_size(900.0, 640.0)
         .min_inner_size(680.0, 440.0)
@@ -209,9 +218,9 @@ pub fn run() {
 
             app.set_menu(build_menu(app.handle())?)?;
             app.on_menu_event(|app, event| match event.id().as_ref() {
-                "settings" => open_settings(app),
+                "settings" => open_settings(app, None),
                 "check-updates" => {
-                    open_settings(app);
+                    open_settings(app, Some("General"));
                     let app = app.clone();
                     let updater = app.state::<Arc<updater::UpdaterState>>().inner().clone();
                     tauri::async_runtime::spawn(async move {
@@ -245,7 +254,10 @@ pub fn run() {
             });
             keep_running_when_closed(app.handle());
             let handle = app.handle().clone();
-            app.listen("open-settings", move |_| open_settings(&handle));
+            app.listen("open-settings", move |event| {
+                let section = serde_json::from_str::<String>(event.payload()).ok();
+                open_settings(&handle, section.as_deref());
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
