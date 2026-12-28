@@ -10,17 +10,18 @@ export function Welcome({ view }: { view: FleetView }) {
   const demo = useMutation({ mutationFn: () => commands.setDemoMode(true) });
   return (
     <div className="mx-auto mt-10 max-w-[520px] text-center">
-      <div
-        aria-hidden="true"
-        className="mx-auto mb-3 flex size-12 items-center justify-center rounded-xl border border-white/10 shadow-sm"
-        style={{ background: "linear-gradient(#3a3f48, #16181c)" }}
-      >
-        <svg viewBox="0 5 49 54" className="h-7 w-auto">
-          <path fill="#f1f2f4" d="M0 5H14V59H0ZM20 5H49A18 18 0 0 1 31 23H20Z" />
-          <path fill="#5b93f5" d="M20 29H41A14 14 0 0 1 27 43H20Z" />
+      <h1 className="flex justify-center">
+        <span className="sr-only">Fleet</span>
+        <svg viewBox="0 5 201 54" className="block h-[28px] w-auto text-ink" aria-hidden="true">
+          <path fill="currentColor" d="M0 5H14V59H0ZM20 5H49A18 18 0 0 1 31 23H20Z" />
+          <path fill="var(--accent)" d="M20 29H41A14 14 0 0 1 27 43H20Z" />
+          <path
+            fill="currentColor"
+            fillRule="evenodd"
+            d="M55 5H69V59H55ZM113.9 42A19 19 0 1 0 112.2 48H94A6 6 0 0 1 88 42ZM88 36A7 7 0 0 1 102 36ZM157.9 42A19 19 0 1 0 156.2 48H138A6 6 0 0 1 132 42ZM132 36A7 7 0 0 1 146 36ZM171 9H185V21H201A13 13 0 0 1 188 34H185V59H171V34H163V21H171Z"
+          />
         </svg>
-      </div>
-      <h1 className="text-[22px] font-semibold">Fleet</h1>
+      </h1>
       <p className="mt-2 text-ink-2">
         Watch your self-hosted GitHub runners: which machines are up, which runners are connected, and what they're
         working on.
