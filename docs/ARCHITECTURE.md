@@ -4,6 +4,8 @@ A macOS app with a local Rust core, a React UI, and read-only monitoring over Ta
 Monitoring uses existing machine tools. Reviewed desired-state operations can install runners.
 A bounded local journal keeps observed events.
 
+For a proposed way to display other work on a machine, see [Optional workload sources](WORKLOAD_SOURCES.md).
+
 ## Code layout
 
 | Path | Responsibility |
